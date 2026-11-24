@@ -41,6 +41,7 @@ module gungho_init_fields_mod
   use section_choice_config_mod,          only : iau,                         &
                                                  iau_sst,                     &
                                                  iau_surf,                    &
+                                                 jedi_diagnostics,            &
                                                  cloud, cloud_none,           &
                                                  stochastic_physics,          &
                                                  stochastic_physics_um
@@ -82,6 +83,7 @@ module gungho_init_fields_mod
                                                  write_state
   use boundaries_config_mod,              only : limited_area
   use create_iau_fields_mod,              only : create_iau_fields
+  use create_jedi_diagnostic_fields_mod,  only : create_jedi_diagnostic_fields
   use create_lbcs_mod,                    only : create_lbc_fields
   use create_gungho_prognostics_mod,      only : create_gungho_prognostics
   use create_physics_prognostics_mod,     only : create_physics_prognostics
@@ -522,6 +524,12 @@ subroutine create_model_data( modeldb,           &
                                        depository,                           &
                                        prognostic_fields, &
                                        modeldb )
+
+    if ( jedi_diagnostics ) then
+      call create_jedi_diagnostic_fields( modeldb, mesh, twod_mesh, &
+                                          depository, prognostic_fields )
+    end if
+
     ! Setup fields for nudging, if external forcing is specified
     if ( external_forcing_is_loaded() ) then
       theta_forcing = modeldb%config%external_forcing%theta_forcing()
@@ -1207,6 +1215,12 @@ subroutine create_model_data( modeldb,           &
       call read_state( field_collection_ptr )
     end if
 
+    if ( jedi_diagnostics ) then
+      call log_event( 'JEDI DIAGNOSTICS: Read from diagnostic file.', LOG_LEVEL_INFO )
+      field_collection_ptr => modeldb%fields%get_field_collection("saved_diagnostics")
+      call read_state( field_collection_ptr )
+    end if
+
   end subroutine initialise_model_data
 
   !----------------------------------------------------------------------------
@@ -1398,6 +1412,11 @@ subroutine create_model_data( modeldb,           &
         call field_collection_ptr%clear()
       end if
 #endif
+
+      if ( jedi_diagnostics ) then
+        field_collection_ptr => modeldb%fields%get_field_collection("saved_diagnostics")
+        call field_collection_ptr%clear()
+      end if
 
       lbc_fields => modeldb%fields%get_field_collection("lbc_fields")
       call lbc_fields%clear()
