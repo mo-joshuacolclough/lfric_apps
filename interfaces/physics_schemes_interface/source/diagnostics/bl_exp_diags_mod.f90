@@ -54,23 +54,27 @@ contains
 
     nullify( requested_diagnostics )
 
-    if ( LPROF ) call start_timing( id, 'diags.bl_exp' )
+    if ( LPROF ) call start_
+    timing( id, 'diags.bl_exp' )
+
+    zht_flag = init_diag( zht, 'turbulence__zht' )
 
     activate_oblen = .false.
-
     ! Activate fields that are required for caching.
     if (modeldb%values%key_value_exists( "requested_diagnostics" )) then
       call modeldb%values%get_value( "requested_diagnostics", requested_diagnostics )
+
       do idx=1, size( requested_diagnostics )
-        select case ( trim( requested_diagnostics(idx)) )
+        select case (trim( requested_diagnostics(idx) ))
           case ("turbulence__oblen")
             activate_oblen = .true.
         end select
       end do
     end if
 
-    zht_flag = init_diag( zht, 'turbulence__zht' )
-    oblen_flag = init_diag( oblen, 'turbulence__oblen', activate=activate_oblen )
+    ! oblen_flag is just for XIOS output. Do not set this unless `activate` is false.
+    oblen_flag = init_diag( oblen, 'turbulence__oblen', activate=activate_oblen ) &
+                 .and. .not. activate_oblen
 
     if ( LPROF ) call stop_timing( id, 'diags.bl_exp' )
 
@@ -169,23 +173,15 @@ contains
     type( field_type ),            intent(in)    :: field_to_copy
 
     ! local
-    type( field_type ), allocatable :: new_field
-    type( field_type ), pointer     :: existing_field
+    type( field_type )          :: new_field
+    type( field_type ), pointer :: existing_field
 
     nullify( existing_field )
 
     if (collection%field_exists( name )) then
-      write( log_scratch_space, * ) &
-        "bl_exp_diags_mod::overwrite_field: Fetched existing field: "//trim(name)
-      call log_event( log_scratch_space, LOG_LEVEL_DEBUG )
       call collection%get_field( name, existing_field )
       call field_to_copy%copy_field_serial( existing_field )
     else
-      write( log_scratch_space, * ) &
-        "bl_exp_diags_mod::overwrite_field: Created field: "//trim(name)
-      call log_event( log_scratch_space, LOG_LEVEL_DEBUG )
-
-      allocate( new_field )
       call field_to_copy%copy_field_serial( new_field )
       call collection%add_field( new_field )
     end if
@@ -213,20 +209,6 @@ contains
     if ( LPROF ) call start_timing( id, 'diags.bl_exp' )
 
     nullify( diagnostic_collection, requested_diagnostics )
-
-    ! Ensure that required modeldb information is setup.
-    ! 1: List of requested varaibles.
-    ! 2: Field collection to cache the variables into.
-    if (.not. modeldb%values%key_value_exists( "requested_diagnostics" )) then
-      log_scratch_space = "bl_exp_diags_mod::save_diags_for_bl_exp: Expected &
-        &'requested_diagnostics' to be available in the modeldb."
-      call log_event( log_scratch_space, LOG_LEVEL_ERROR )
-    end if
-    if (.not. modeldb%fields%field_collection_exists( "saved_diagnostics" )) then
-      log_scratch_space = "bl_exp_diags_mod::save_diags_for_bl_exp: Expected &
-        &field collection 'saved_diagnostics' to be available in the modeldb."
-      call log_event( log_scratch_space, LOG_LEVEL_ERROR )
-    end if
 
     ! Write requested diagnostic variables to modeldb.
     call modeldb%values%get_value( "requested_diagnostics", requested_diagnostics )

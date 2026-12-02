@@ -86,6 +86,8 @@ program jedi_forecast
 
   ! Create state (requires the configuration file name to setup the modeldb)
   call jedi_state%initialise( jedi_geometry, config, filename )
+  call log_event( "Initial JEDI state =>", LOG_LEVEL_ALWAYS )
+  call jedi_state%print()
 
   ! Create non-linear model
   call jedi_model%initialise( config )
@@ -94,6 +96,7 @@ program jedi_forecast
   call jedi_model%forecast( jedi_state, forecast_length, jedi_pp_empty )
 
   ! Print the final state diagnostics
+  call log_event( "Final JEDI state =>", LOG_LEVEL_ALWAYS )
   call jedi_state%print()
 
   ! To provide KGO

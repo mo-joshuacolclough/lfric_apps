@@ -67,7 +67,7 @@ module create_jedi_diagnostic_fields_mod
     read_behaviour => read_field_generic
 
     call setup_field( saved_diagnostic_fields, depository, prognostic_fields, &
-        "oblen", W3, mesh, checkpoint_restart_flag, &
+        "turbulence__oblen", W3, mesh, checkpoint_restart_flag, &
         read_behaviour=read_behaviour, twod_mesh=twod_mesh, twod=.true. )
 
   end subroutine create_jedi_diagnostic_fields
