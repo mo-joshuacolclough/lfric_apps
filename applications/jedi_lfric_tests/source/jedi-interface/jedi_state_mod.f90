@@ -770,13 +770,13 @@ subroutine print( self )
 
   ! Output contents of modeldb.
   if (self%has_a_modeldb) then
-    write( log_scratch_space, * ) "Depository size => ",depository%get_length()
+    write( log_scratch_space, * ) "Depository size => ", depository%get_length()
     call log_event(log_scratch_space, LOG_LEVEL_INFO)
-    write( log_scratch_space, * ) "Prognostics size => ",prognostics%get_length()
+    write( log_scratch_space, * ) "Prognostics size => ", prognostics%get_length()
     call log_event(log_scratch_space, LOG_LEVEL_INFO)
-    write( log_scratch_space, * ) "Diagnostics size => ",diagnostics%get_length()
+    write( log_scratch_space, * ) "Diagnostics size => ", diagnostics%get_length()
     call log_event(log_scratch_space, LOG_LEVEL_INFO)
-    write( log_scratch_space, * ) "Saved diagnostics size => ",saved_diagnostics%get_length()
+    write( log_scratch_space, * ) "Saved diagnostics size => ", saved_diagnostics%get_length()
     call log_event( log_scratch_space, LOG_LEVEL_INFO )
   end if
 
