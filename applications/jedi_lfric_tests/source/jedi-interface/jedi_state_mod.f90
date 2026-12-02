@@ -778,19 +778,6 @@ subroutine print( self )
     call log_event(log_scratch_space, LOG_LEVEL_INFO)
     write( log_scratch_space, * ) "Saved diagnostics size => ",saved_diagnostics%get_length()
     call log_event( log_scratch_space, LOG_LEVEL_INFO )
-    
-    ! DEBUG: Print what diagnostics are available.
-    nullify(field_ptr)
-    call iterator%initialise(saved_diagnostics)
-    do
-      if (.not.iterator%has_next()) exit
-      field_ptr => iterator%next()
-      select type(field_ptr)
-        type is (field_type)
-          write( log_scratch_space, * ) "Saved diagnostic ", field_ptr%get_name()
-          call log_event( log_scratch_space, LOG_LEVEL_INFO )
-      end select
-    end do
   end if
 
 end subroutine print
