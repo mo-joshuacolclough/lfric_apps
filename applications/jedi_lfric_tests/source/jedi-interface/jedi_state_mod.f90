@@ -207,11 +207,15 @@ subroutine state_initialiser_read( self,     &
     end do
 
     ! Add this metadata to modeldb.
-    requested_diagnostics_value => create_key_value("requested_diagnostics", &
-                                                    requested_diagnostics)
-    call self%modeldb%values%add_key_value(requested_diagnostics_value)
+    if (match_count > 0) then
+      requested_diagnostics_value => create_key_value("requested_diagnostics", &
+                                                      requested_diagnostics)
+      call self%modeldb%values%add_key_value(requested_diagnostics_value)
+    end if
 
-    ! Read at time 0.
+    ! Read at time zero.
+    ! Currently, any diagnostics will be read from the initial background state file,
+    ! for time zero.
     call self%from_modeldb()
 
     self%has_a_modeldb = .true.
@@ -751,7 +755,10 @@ subroutine print( self )
   depository        => self%modeldb%fields%get_field_collection( "depository" )
   prognostics       => self%modeldb%fields%get_field_collection( "prognostic_fields" )
   diagnostics       => self%modeldb%fields%get_field_collection( "diagnostic_fields" )
-  saved_diagnostics => self%modeldb%fields%get_field_collection( "saved_diagnostics" )
+
+  if (self%modeldb%values%key_value_exists( "requested_diagnostics" )) then
+    saved_diagnostics => self%modeldb%fields%get_field_collection( "saved_diagnostics" )
+  end if
 
   ! Printing data
   call log_event( "State print ----", LOG_LEVEL_INFO )
@@ -771,13 +778,16 @@ subroutine print( self )
   ! Output contents of modeldb.
   if (self%has_a_modeldb) then
     write( log_scratch_space, * ) "Depository size => ", depository%get_length()
-    call log_event(log_scratch_space, LOG_LEVEL_INFO)
-    write( log_scratch_space, * ) "Prognostics size => ", prognostics%get_length()
-    call log_event(log_scratch_space, LOG_LEVEL_INFO)
-    write( log_scratch_space, * ) "Diagnostics size => ", diagnostics%get_length()
-    call log_event(log_scratch_space, LOG_LEVEL_INFO)
-    write( log_scratch_space, * ) "Saved diagnostics size => ", saved_diagnostics%get_length()
     call log_event( log_scratch_space, LOG_LEVEL_INFO )
+    write( log_scratch_space, * ) "Prognostics size => ", prognostics%get_length()
+    call log_event( log_scratch_space, LOG_LEVEL_INFO )
+    write( log_scratch_space, * ) "Diagnostics size => ", diagnostics%get_length()
+    call log_event( log_scratch_space, LOG_LEVEL_INFO )
+
+    if (associated( saved_diagnostics )) then
+      write( log_scratch_space, * ) "Saved diagnostics size => ", saved_diagnostics%get_length()
+      call log_event( log_scratch_space, LOG_LEVEL_INFO )
+    end if
   end if
 
 end subroutine print

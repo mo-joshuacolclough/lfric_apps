@@ -54,8 +54,7 @@ contains
 
     nullify( requested_diagnostics )
 
-    if ( LPROF ) call start_
-    timing( id, 'diags.bl_exp' )
+    if ( LPROF ) call start_timing( id, 'diags.bl_exp' )
 
     zht_flag = init_diag( zht, 'turbulence__zht' )
 
