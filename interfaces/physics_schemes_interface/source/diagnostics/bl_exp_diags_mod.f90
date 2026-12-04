@@ -50,7 +50,7 @@ contains
     type( modeldb_type ), intent(in)    :: modeldb
     type( field_type ),   intent(inout) :: zht
     type( field_type ),   intent(inout) :: oblen
-    type( field_type ), intent(inout) :: cape_undilute
+    type( field_type ),   intent(inout) :: cape_undilute
 
     integer( tik )                    :: id
     integer( kind=i_def )             :: idx
