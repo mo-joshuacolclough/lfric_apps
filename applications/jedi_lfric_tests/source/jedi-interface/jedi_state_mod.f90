@@ -745,17 +745,8 @@ subroutine print( self )
   type(field_collection_type), pointer :: prognostics
   type(field_collection_type), pointer :: diagnostics
   type(field_collection_type), pointer :: saved_diagnostics
-  class(field_parent_type), pointer    :: field_ptr
 
-  nullify( depository, prognostics, diagnostics, saved_diagnostics, field_ptr )
-
-  depository        => self%modeldb%fields%get_field_collection( "depository" )
-  prognostics       => self%modeldb%fields%get_field_collection( "prognostic_fields" )
-  diagnostics       => self%modeldb%fields%get_field_collection( "diagnostic_fields" )
-
-  if (self%modeldb%fields%field_collection_exists( "saved_diagnostics" )) then
-    saved_diagnostics => self%modeldb%fields%get_field_collection( "saved_diagnostics" )
-  end if
+  nullify( depository, prognostics, diagnostics, saved_diagnostics )
 
   ! Printing data
   call log_event( "State print ----", LOG_LEVEL_INFO )
@@ -774,11 +765,19 @@ subroutine print( self )
 
   ! Output contents of modeldb.
   if (self%has_a_modeldb) then
-    write( log_scratch_space, * ) "Depository size => ", depository%get_length()
+    depository  => self%modeldb%fields%get_field_collection( "depository" )
+    prognostics => self%modeldb%fields%get_field_collection( "prognostic_fields" )
+    diagnostics => self%modeldb%fields%get_field_collection( "diagnostic_fields" )
+
+    if (self%modeldb%fields%field_collection_exists( "saved_diagnostics" )) then
+      saved_diagnostics => self%modeldb%fields%get_field_collection( "saved_diagnostics" )
+    end if
+
+    write( log_scratch_space, * ) "Depository size      => ", depository%get_length()
     call log_event( log_scratch_space, LOG_LEVEL_INFO )
-    write( log_scratch_space, * ) "Prognostics size => ", prognostics%get_length()
+    write( log_scratch_space, * ) "Prognostics size     => ", prognostics%get_length()
     call log_event( log_scratch_space, LOG_LEVEL_INFO )
-    write( log_scratch_space, * ) "Diagnostics size => ", diagnostics%get_length()
+    write( log_scratch_space, * ) "Diagnostics size     => ", diagnostics%get_length()
     call log_event( log_scratch_space, LOG_LEVEL_INFO )
 
     if (associated( saved_diagnostics )) then
