@@ -197,7 +197,7 @@ subroutine state_initialiser_read( self,     &
     match_count = 0
     do idx=1, n_variables
       diagnostic_prefix = self%field_meta_data%get_variable_diagnostic_prefix(idx)
-      if (diagnostic_prefix /= "none") then
+      if (diagnostic_prefix /= "") then
         match_count = match_count + 1
         requested_diagnostics(match_count) = self%field_meta_data%get_variable_name(idx)
         ! Get full diagnostic name. For example "oblen" -> "turbulence__oblen"
@@ -447,19 +447,17 @@ subroutine from_modeldb( self )
   ! Link the Atlas emulator fields with lfric fields
   call self%geometry%get_horizontal_map(horizontal_map_ptr)
   do ivar=1, n_variables
-    varname = self%field_meta_data%get_variable_name(ivar)
+    ! NOTE diagnostic_prefix = "" if there's no prefix.
     diagnostic_prefix = self%field_meta_data%get_variable_diagnostic_prefix(ivar)
+    varname = trim(diagnostic_prefix)//trim(self%field_meta_data%get_variable_name(ivar))
 
     ! Figure out which field collection to get the required data.
-    if (diagnostic_prefix /= "none") then
+    if (diagnostic_prefix /= "") then
       ! NOTE: If a field requested is a diagnostic and it has not been populated
       !       by the model, then it will not be available in the field collection.
       active_field_collection => saved_diagnostics
-      varname = trim(diagnostic_prefix)//trim(varname)
-      print*,"GETTING FROM DIAGNOSTIC", varname
     else
       active_field_collection => depository
-      print*,"GETTING FROM DEPOSITORY", varname
     endif
 
     call get_model_field( varname, &
@@ -524,7 +522,6 @@ subroutine setup_interface_to_field_collection( self,             &
   call self%geometry%get_horizontal_map( horizontal_map_ptr )
   n_variables=size( variable_names )
   do ivar = 1, n_variables
-
     ! Get the required data and setup field interface
     call get_model_field( variable_names(ivar), &
                           field_collection, lfric_field_ptr )

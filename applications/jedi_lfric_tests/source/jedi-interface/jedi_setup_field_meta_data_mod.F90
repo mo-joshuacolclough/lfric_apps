@@ -81,7 +81,7 @@ module jedi_setup_field_meta_data_mod
 
     ! Defaults
     is_2d = .false.
-    diagnostic_prefix = "none"
+    diagnostic_prefix = ""
 
     ! Return the function_space and is_2d for a given variable name:
     select case ( variable_name )
