@@ -753,7 +753,7 @@ subroutine print( self )
   prognostics       => self%modeldb%fields%get_field_collection( "prognostic_fields" )
   diagnostics       => self%modeldb%fields%get_field_collection( "diagnostic_fields" )
 
-  if (self%modeldb%values%key_value_exists( "requested_diagnostics" )) then
+  if (self%modeldb%fields%field_collection_exists( "saved_diagnostics" )) then
     saved_diagnostics => self%modeldb%fields%get_field_collection( "saved_diagnostics" )
   end if
 
