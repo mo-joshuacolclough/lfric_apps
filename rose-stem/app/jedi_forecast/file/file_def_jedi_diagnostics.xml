@@ -1,0 +1,8 @@
+<file_definition>
+  <!--  JEDI diagnostic files  -->
+  <file id="jedi_diagnostics" name="jedi_diagnostics" mode="read" output_freq="1ts" convention="UGRID" enabled=".FALSE.">
+    <field_group freq_op="1ts" operation="instant" read_access=".TRUE.">
+      <field id="turbulence__oblen" name="oblen" long_name = "obukhov_length" unit="m" domain_ref="face" operation="once"/>
+    </field_group>
+  </file>
+</file_definition>

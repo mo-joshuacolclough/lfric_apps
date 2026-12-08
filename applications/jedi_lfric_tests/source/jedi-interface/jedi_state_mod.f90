@@ -1,5 +1,5 @@
 !-----------------------------------------------------------------------------
-! (C) Crown copyright 2022 Met Office. All rights reserved.
+! (C) Crown copyright 2022-2026 Met Office. All rights reserved.
 ! The file LICENCE, distributed with this code, contains details of the terms
 ! under which the code may be used.
 !-----------------------------------------------------------------------------
@@ -19,6 +19,7 @@ module jedi_state_mod
   use atlas_field_interface_mod,      only : atlas_field_interface_type
   use config_mod,                     only : config_type
   use constants_mod,                  only : i_def, l_def, str_def
+  use field_mod,                      only : field_type
   use field_collection_mod,           only : field_collection_type
   use driver_modeldb_mod,             only : modeldb_type
   use io_context_mod,                 only : io_context_type
@@ -30,6 +31,7 @@ module jedi_state_mod
   use log_mod,                        only : log_event,          &
                                              log_scratch_space,  &
                                              LOG_LEVEL_INFO,     &
+                                             LOG_LEVEL_DEBUG,    &
                                              LOG_LEVEL_ERROR
   use model_clock_mod,                only : model_clock_type
 
@@ -45,10 +47,6 @@ type, public :: jedi_state_type
 
   !> An object that stores the field meta-data associated with the fields
   type( jedi_lfric_field_meta_type )              :: field_meta_data
-
-  !> Interface field linking the Atlas emulator fields and LFRic fields in the
-  !> modeldb (to do field copies)
-  type( atlas_field_interface_type ), allocatable :: fields_to_modeldb(:)
 
   !> Logical that indicates the state has an instance of a modeldb that has been created
   logical                                         :: has_a_modeldb = .false.
@@ -72,10 +70,6 @@ contains
   !> Jedi state initialiser.
   procedure :: initialise => state_initialiser_read
   procedure :: state_initialiser
-
-  !> Setup the atlas_field_interface_type that enables copying between Atlas
-  !> field emulators and the LFRic fields in the modeldb
-  procedure, private :: setup_interface_to_modeldb
 
   !> Setup the atlas_field_interface_type that enables copying between Atlas
   !> field emulators and the fields in a LFRic field collection
@@ -137,6 +131,8 @@ subroutine state_initialiser_read( self,     &
                                    modeldb_filename )
 
   use jedi_lfric_nl_modeldb_driver_mod, only : initialise_modeldb
+  use key_value_mod,                    only : create_key_value, &
+                                               key_value_type
 
   implicit none
 
@@ -147,6 +143,14 @@ subroutine state_initialiser_read( self,     &
 
   ! Local
   logical(l_def) :: use_pseudo_model
+  character( len=str_def ), allocatable  :: variable_names(:)
+  character( len=str_def ), allocatable  :: requested_diagnostics(:)
+  character( len=str_def )               :: diagnostic_prefix
+  class( key_value_type ), pointer       :: requested_diagnostics_value
+  type( field_collection_type ), pointer :: saved_diagnostics
+  integer( kind=i_def )                  :: idx, n_variables, match_count
+
+  nullify( requested_diagnostics_value, saved_diagnostics )
 
   call self%state_initialiser( geometry, config )
 
@@ -170,9 +174,59 @@ subroutine state_initialiser_read( self,     &
     endif
     call initialise_modeldb( "non-linear modeldb", modeldb_filename, &
                              geometry%get_mpi_comm(), self%modeldb )
-    self%has_a_modeldb = .true.
-    call self%setup_interface_to_modeldb()
+
+    ! Set up a request for diagnostic variables from the model.
+    ! 1) Filter variables from the state YAML for ones that can be requested.
+    ! 2) Create a key-value object in modeldb which can be read by the model
+    !    during the model run at the point where diagnostics are created, telling
+    !    the model to keep hold of these variables in a dedicated "saved_diagnostics"
+    !    field collection.
+    ! 3) When `from_modeldb` is called, read diagnostics from the "saved_diagnostics"
+    !    field collection.
+    n_variables = self%field_meta_data%get_n_variables()
+
+    ! Filter variables.
+    ! Figure out how many first, so that an array can be allocated.
+    match_count = 0
+    do idx=1, n_variables
+      if (self%field_meta_data%variable_is_requestable_diagnostic(idx)) then
+        match_count = match_count + 1
+      end if
+    end do
+    allocate(requested_diagnostics(match_count))
+
+    match_count = 0
+    do idx=1, n_variables
+      diagnostic_prefix = self%field_meta_data%get_variable_diagnostic_prefix(idx)
+      if (diagnostic_prefix /= "") then
+        match_count = match_count + 1
+        requested_diagnostics(match_count) = self%field_meta_data%get_variable_name(idx)
+        ! Get full diagnostic name. For example "oblen" -> "turbulence__oblen"
+        requested_diagnostics(match_count) = trim(self%field_meta_data%get_variable_diagnostic_prefix(idx))//&
+          trim(requested_diagnostics(match_count))
+      end if
+    end do
+
+    ! Add this metadata to modeldb.
+    if (match_count > 0) then
+      requested_diagnostics_value => create_key_value("requested_diagnostics", &
+                                                      requested_diagnostics)
+      call self%modeldb%values%add_key_value(requested_diagnostics_value)
+    end if
+
+    ! Read at time zero.
+    ! Currently, any diagnostics will be read from the initial background state file,
+    ! for time zero.
     call self%from_modeldb()
+
+    ! Clear the fields from saved_diagnostics, as these will be ones that have been read in.
+    ! We no longer need them and removing them forces the fields to be updated upon the first
+    ! timestep.
+    saved_diagnostics => self%modeldb%fields%get_field_collection( "saved_diagnostics" )
+    call saved_diagnostics%clear()
+    call saved_diagnostics%initialise( name = "saved_diagnostics", table_len = 100 )
+
+    self%has_a_modeldb = .true.
   end if
 
 end subroutine state_initialiser_read
@@ -361,77 +415,74 @@ subroutine write_file( self, write_time )
 
 end subroutine write_file
 
-!> @brief    Setup fields_to_modeldb variable that enables copying between
-!>           Atlas field emulators and the LFRic fields in the modeldb
-!>
-subroutine setup_interface_to_modeldb( self )
-
-  use jedi_lfric_utils_mod,  only: get_model_field
-  use field_mod,             only: field_type
-
-  implicit none
-
-  class( jedi_state_type ), intent(inout) :: self
-
-  ! Local
-  integer(i_def)            :: ivar
-  type(field_type), pointer :: lfric_field_ptr
-  real(real64),     pointer :: atlas_data_ptr(:,:)
-  integer(i_def),   pointer :: horizontal_map_ptr(:)
-  integer(i_def)            :: n_variables
-
-  type( field_collection_type ), pointer :: depository
-
-  nullify(depository)
-  depository => self%modeldb%fields%get_field_collection("depository")
-
-  n_variables = self%field_meta_data%get_n_variables()
-
-  ! Allocate space for the interface fields
-  if ( allocated( self%fields_to_modeldb ) ) then
-    deallocate( self%fields_to_modeldb )
-  endif
-  allocate( self%fields_to_modeldb( n_variables ) )
-
-  ! Link the Atlas emulator fields with lfric fields
-  call self%geometry%get_horizontal_map(horizontal_map_ptr)
-  do ivar=1, n_variables
-
-    ! Get the required data
-    call get_model_field( self%field_meta_data%get_variable_name(ivar), &
-                          depository, lfric_field_ptr )
-
-    atlas_data_ptr => self%fields(ivar)%get_data()
-
-    call self%fields_to_modeldb(ivar)%initialise( atlas_data_ptr,     &
-                                                  horizontal_map_ptr, &
-                                                  lfric_field_ptr )
-
-  end do
-
-end subroutine setup_interface_to_modeldb
-
 !> @brief    Copy from modeldb to the Atlas field emulators
 !>
 subroutine from_modeldb( self )
 
+  use jedi_lfric_utils_mod,  only: get_model_field
+
   implicit none
 
   class( jedi_state_type ), intent(inout) :: self
 
   ! Local
-  integer(i_def) :: ivar
+  integer(i_def)                                  :: ivar
+  type( atlas_field_interface_type ), allocatable :: field_to_modeldb
+  type(field_type), pointer                       :: lfric_field_ptr
+  real(real64), pointer                           :: atlas_data_ptr(:,:)
+  integer(i_def), pointer                         :: horizontal_map_ptr(:)
+  integer(i_def)                                  :: n_variables
+  character( len=str_def )                        :: varname
+  character( len=str_def )                        :: diagnostic_prefix
 
+  type( field_collection_type ), pointer          :: depository
+  type( field_collection_type ), pointer          :: saved_diagnostics
+  type( field_collection_type ), pointer          :: active_field_collection
   !> @todo Will need some sort of transform for winds and
   !>       possibly other higher order elements.
   !>
   !>       call transform_winds(...)
 
-  ! copy to the Atlas emulator fields
-  do ivar = 1, size(self%fields_to_modeldb)
-    call self%fields_to_modeldb(ivar)%copy_from_lfric()
-  end do
+  nullify( depository, saved_diagnostics, active_field_collection, &
+           lfric_field_ptr, atlas_data_ptr, horizontal_map_ptr )
 
+  ! Setup interfaces
+  depository => self%modeldb%fields%get_field_collection("depository")
+
+  saved_diagnostics => self%modeldb%fields%get_field_collection("saved_diagnostics")
+  n_variables = self%field_meta_data%get_n_variables()
+
+  ! Link the Atlas emulator fields with lfric fields
+  call self%geometry%get_horizontal_map(horizontal_map_ptr)
+  do ivar=1, n_variables
+    ! NOTE diagnostic_prefix = "" if there's no prefix.
+    diagnostic_prefix = self%field_meta_data%get_variable_diagnostic_prefix(ivar)
+    varname = trim(diagnostic_prefix)//trim(self%field_meta_data%get_variable_name(ivar))
+
+    ! Figure out which field collection to get the required data.
+    if (diagnostic_prefix /= "") then
+      ! NOTE: If a field requested is a diagnostic and it has not been populated
+      !       by the model, then it will not be available in the field collection.
+      active_field_collection => saved_diagnostics
+    else
+      active_field_collection => depository
+    endif
+
+    call get_model_field( varname, &
+                          active_field_collection, lfric_field_ptr )
+
+    atlas_data_ptr => self%fields(ivar)%get_data()
+
+    if ( allocated( field_to_modeldb ) ) then
+      deallocate( field_to_modeldb )
+    end if
+    allocate( field_to_modeldb )
+    call field_to_modeldb%initialise( atlas_data_ptr,     &
+                                      horizontal_map_ptr, &
+                                      lfric_field_ptr )
+    ! Copy to the Atlas emulator fields.
+    call field_to_modeldb%copy_from_lfric()
+  end do
 end subroutine from_modeldb
 
 !> @brief    Setup Atlas-LFRic interface_fields that enables copying
@@ -447,7 +498,6 @@ subroutine setup_interface_to_field_collection( self,             &
                                                 field_collection )
 
   use jedi_lfric_utils_mod,  only: get_model_field
-  use field_mod,             only: field_type
 
   implicit none
 
@@ -457,12 +507,15 @@ subroutine setup_interface_to_field_collection( self,             &
   type( field_collection_type ),      intent(inout) :: field_collection
 
   ! Local
-  integer(i_def)            :: ivar
-  type(field_type), pointer :: lfric_field_ptr
-  real(real64),     pointer :: atlas_data_ptr(:,:)
-  integer(i_def),   pointer :: horizontal_map_ptr(:)
-  integer(i_def)            :: n_variables
-  logical                   :: all_variables_exists
+  integer(i_def)                              :: ivar
+  type(field_type), pointer                   :: lfric_field_ptr
+  real(real64), pointer                       :: atlas_data_ptr(:,:)
+  integer(i_def),   pointer                   :: horizontal_map_ptr(:)
+  integer(i_def)                              :: n_variables
+  logical                                     :: all_variables_exists
+  type( atlas_field_interface_type ), pointer :: fields_to_modeldb(:)
+
+  nullify( fields_to_modeldb )
 
   ! Check that the state contains all the required fields
   all_variables_exists = &
@@ -477,7 +530,6 @@ subroutine setup_interface_to_field_collection( self,             &
   call self%geometry%get_horizontal_map( horizontal_map_ptr )
   n_variables=size( variable_names )
   do ivar = 1, n_variables
-
     ! Get the required data and setup field interface
     call get_model_field( variable_names(ivar), &
                           field_collection, lfric_field_ptr )
@@ -673,7 +725,6 @@ subroutine jedi_state_destructor( self )
 
   self%geometry => null()
   if ( allocated(self%fields ) ) deallocate(self%fields )
-  if ( allocated( self%fields_to_modeldb ) ) deallocate( self%fields_to_modeldb )
   if (self%has_a_modeldb) then
     call finalise_modeldb( self%modeldb )
     self%has_a_modeldb = .false.
@@ -686,6 +737,9 @@ end subroutine jedi_state_destructor
 !>
 subroutine print( self )
 
+  use field_collection_iterator_mod, only: field_collection_iterator_type
+  use field_parent_mod,              only: field_parent_type
+
   implicit none
 
   class( jedi_state_type ), target, intent(inout) :: self
@@ -693,6 +747,14 @@ subroutine print( self )
   ! Local
   integer(i_def)                            :: ivar
   type (atlas_field_emulator_type), pointer :: atlas_field_ptr
+
+  type(field_collection_iterator_type) :: iterator
+  type(field_collection_type), pointer :: depository
+  type(field_collection_type), pointer :: prognostics
+  type(field_collection_type), pointer :: diagnostics
+  type(field_collection_type), pointer :: saved_diagnostics
+
+  nullify( depository, prognostics, diagnostics, saved_diagnostics )
 
   ! Printing data
   call log_event( "State print ----", LOG_LEVEL_INFO )
@@ -708,6 +770,23 @@ subroutine print( self )
       ", Min: ", atlas_field_ptr%minimum()
     call log_event( log_scratch_space, LOG_LEVEL_INFO )
   end do
+
+  ! Output contents of modeldb.
+  if (self%has_a_modeldb) then
+    depository        => self%modeldb%fields%get_field_collection( "depository" )
+    prognostics       => self%modeldb%fields%get_field_collection( "prognostic_fields" )
+    diagnostics       => self%modeldb%fields%get_field_collection( "diagnostic_fields" )
+    saved_diagnostics => self%modeldb%fields%get_field_collection( "saved_diagnostics" )
+
+    write( log_scratch_space, * ) "Depository size      => ", depository%get_length()
+    call log_event( log_scratch_space, LOG_LEVEL_INFO )
+    write( log_scratch_space, * ) "Prognostics size     => ", prognostics%get_length()
+    call log_event( log_scratch_space, LOG_LEVEL_INFO )
+    write( log_scratch_space, * ) "Diagnostics size     => ", diagnostics%get_length()
+    call log_event( log_scratch_space, LOG_LEVEL_INFO )
+    write( log_scratch_space, * ) "Saved diagnostics size => ", saved_diagnostics%get_length()
+    call log_event( log_scratch_space, LOG_LEVEL_INFO )
+  end if
 
 end subroutine print
 
