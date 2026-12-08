@@ -147,9 +147,10 @@ subroutine state_initialiser_read( self,     &
   character( len=str_def ), allocatable  :: requested_diagnostics(:)
   character( len=str_def )               :: diagnostic_prefix
   class( key_value_type ), pointer       :: requested_diagnostics_value
+  type( field_collection_type ), pointer :: saved_diagnostics
   integer( kind=i_def )                  :: idx, n_variables, match_count
 
-  nullify( requested_diagnostics_value )
+  nullify( requested_diagnostics_value, saved_diagnostics )
 
   call self%state_initialiser( geometry, config )
 
@@ -217,6 +218,13 @@ subroutine state_initialiser_read( self,     &
     ! Currently, any diagnostics will be read from the initial background state file,
     ! for time zero.
     call self%from_modeldb()
+
+    ! Clear the fields from saved_diagnostics, as these will be ones that have been read in.
+    ! We no longer need them and removing them forces the fields to be updated upon the first
+    ! timestep.
+    saved_diagnostics => self%modeldb%fields%get_field_collection( "saved_diagnostics" )
+    call saved_diagnostics%clear()
+    call saved_diagnostics%initialise( name = "saved_diagnostics", table_len = 100 )
 
     self%has_a_modeldb = .true.
   end if
@@ -765,9 +773,10 @@ subroutine print( self )
 
   ! Output contents of modeldb.
   if (self%has_a_modeldb) then
-    depository  => self%modeldb%fields%get_field_collection( "depository" )
-    prognostics => self%modeldb%fields%get_field_collection( "prognostic_fields" )
-    diagnostics => self%modeldb%fields%get_field_collection( "diagnostic_fields" )
+    depository        => self%modeldb%fields%get_field_collection( "depository" )
+    prognostics       => self%modeldb%fields%get_field_collection( "prognostic_fields" )
+    diagnostics       => self%modeldb%fields%get_field_collection( "diagnostic_fields" )
+    saved_diagnostics => self%modeldb%fields%get_field_collection( "saved_diagnostics" )
 
     write( log_scratch_space, * ) "Depository size      => ", depository%get_length()
     call log_event( log_scratch_space, LOG_LEVEL_INFO )
@@ -775,12 +784,8 @@ subroutine print( self )
     call log_event( log_scratch_space, LOG_LEVEL_INFO )
     write( log_scratch_space, * ) "Diagnostics size     => ", diagnostics%get_length()
     call log_event( log_scratch_space, LOG_LEVEL_INFO )
-
-    if (self%modeldb%fields%field_collection_exists( "saved_diagnostics" )) then
-      saved_diagnostics => self%modeldb%fields%get_field_collection( "saved_diagnostics" )
-      write( log_scratch_space, * ) "Saved diagnostics size => ", saved_diagnostics%get_length()
-      call log_event( log_scratch_space, LOG_LEVEL_INFO )
-    end if
+    write( log_scratch_space, * ) "Saved diagnostics size => ", saved_diagnostics%get_length()
+    call log_event( log_scratch_space, LOG_LEVEL_INFO )
   end if
 
 end subroutine print

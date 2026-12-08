@@ -77,9 +77,7 @@ contains
       end do
     end if
 
-    ! oblen_flag is just for XIOS output. Do not set this unless `activate` is false.
-    oblen_flag = init_diag( oblen, 'turbulence__oblen', activate=activate_oblen ) &
-                 .and. .not. activate_oblen
+    oblen_flag = init_diag( oblen, 'turbulence__oblen', activate=activate_oblen )
 
     if ( LPROF ) call stop_timing( id, 'diags.bl_exp' )
 
@@ -184,8 +182,8 @@ contains
 
     nullify( existing_field )
 
-    if (collection%field_exists( field_to_copy%name() )) then
-      call collection%get_field( field_to_copy%name(), existing_field )
+    if (collection%field_exists( field_to_copy%get_name() )) then
+      call collection%get_field( field_to_copy%get_name(), existing_field )
       call field_to_copy%copy_field_serial( existing_field )
     else
       call field_to_copy%copy_field_serial( new_field )

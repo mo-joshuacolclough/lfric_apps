@@ -3,20 +3,16 @@
 ! The file LICENCE, distributed with this code, contains details of the terms
 ! under which the code may be used.
 !-----------------------------------------------------------------------------
-!> @brief   Create IAU fields.
-!> @details Create IAU field collection and add fields.
+!> @brief   Create JEDI diagnostics.
+!> @details Create JEDI diagnostic fields at time zero.
 module create_jedi_diagnostic_fields_mod
 
-  use constants_mod,                 only : i_def, l_def, str_def
+  use constants_mod,                 only : i_def, l_def
   use log_mod,                       only : log_event,         &
                                             log_scratch_space, &
                                             LOG_LEVEL_INFO
-  use field_mod,                     only : field_type
   use field_parent_mod,              only : read_interface
   use field_collection_mod,          only : field_collection_type
-  use finite_element_config_mod,     only : element_order_h, element_order_v
-  use function_space_collection_mod, only : function_space_collection
-  use function_space_mod,            only : function_space_type
   use fs_continuity_mod,             only : W3, Wtheta
   use mesh_mod,                      only : mesh_type
   use driver_modeldb_mod,            only : modeldb_type
@@ -31,13 +27,21 @@ module create_jedi_diagnostic_fields_mod
 
   contains
 
-  !> @brief   Create and add iau fields.
-  !> @details Create IAU field collections to hold increments.
+  !> @brief   Create and add JEDI diagnostic fields.
+  !> @details Adds all possible JEDI diagnostic fields to be read at time zero.
+  !>          This is done because diagnostic fields required by JEDI are not available in
+  !>          the NL model at time zero in-memory, when running a second outer loop in the DA
+  !>          process.
+  !>          As a compromise it will need to be read in from a previous diagnostic file.
+  !>          This is scientifically incorrect because the "current guess"/updated background
+  !>          state will have updated fields at time zero applied by the IAU.
+  !>          As soon as a model step is called then these fields will be updated with
+  !>          the correct values at that time.
+  !> @param[inout]  modeldb           The model database.
   !> @param[in]     mesh              The current 3d mesh identifier.
   !> @param[in]     twod_mesh         The current 2d mesh identifier
   !> @param[in,out] depository        Main collection of all fields in memory.
   !> @param[in,out] prognostic_fields The prognostic variables in the model.
-  !> @param[in,out] modeldb           The model database
   subroutine create_jedi_diagnostic_fields( modeldb, mesh, twod_mesh, &
                                             depository, prognostic_fields )
 
