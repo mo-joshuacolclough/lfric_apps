@@ -168,16 +168,14 @@ contains
 
   end subroutine output_diags_for_bl_exp
 
-  !> @brief Overwrite fields in a field collection only if they are available.
+  !> @brief Overwrite a field in a field collection only if they are available.
   !> @param[inout] collection          Field collection to search and overwrite.
-  !> @param[in]    name                Name of the field.
   !> @param[in]    field_to_copy       New field to replace the existing field.
-  subroutine overwrite_field(collection, name, field_to_copy)
+  subroutine overwrite_field(collection, field_to_copy)
 
     implicit none
 
     type( field_collection_type ), intent(inout) :: collection
-    character( len=* ),            intent(in)    :: name
     type( field_type ),            intent(in)    :: field_to_copy
 
     ! local
@@ -186,8 +184,8 @@ contains
 
     nullify( existing_field )
 
-    if (collection%field_exists( name )) then
-      call collection%get_field( name, existing_field )
+    if (collection%field_exists( field_to_copy%name() )) then
+      call collection%get_field( field_to_copy%name(), existing_field )
       call field_to_copy%copy_field_serial( existing_field )
     else
       call field_to_copy%copy_field_serial( new_field )
@@ -226,7 +224,7 @@ contains
     do idx=1,size( requested_diagnostics )
       select case (trim( requested_diagnostics(idx) ))
         case ("turbulence__oblen")
-          call overwrite_field( diagnostic_collection, oblen%get_name(), oblen )
+          call overwrite_field( diagnostic_collection, oblen )
       end select
     end do
 

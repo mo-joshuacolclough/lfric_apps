@@ -769,10 +769,6 @@ subroutine print( self )
     prognostics => self%modeldb%fields%get_field_collection( "prognostic_fields" )
     diagnostics => self%modeldb%fields%get_field_collection( "diagnostic_fields" )
 
-    if (self%modeldb%fields%field_collection_exists( "saved_diagnostics" )) then
-      saved_diagnostics => self%modeldb%fields%get_field_collection( "saved_diagnostics" )
-    end if
-
     write( log_scratch_space, * ) "Depository size      => ", depository%get_length()
     call log_event( log_scratch_space, LOG_LEVEL_INFO )
     write( log_scratch_space, * ) "Prognostics size     => ", prognostics%get_length()
@@ -780,7 +776,8 @@ subroutine print( self )
     write( log_scratch_space, * ) "Diagnostics size     => ", diagnostics%get_length()
     call log_event( log_scratch_space, LOG_LEVEL_INFO )
 
-    if (associated( saved_diagnostics )) then
+    if (self%modeldb%fields%field_collection_exists( "saved_diagnostics" )) then
+      saved_diagnostics => self%modeldb%fields%get_field_collection( "saved_diagnostics" )
       write( log_scratch_space, * ) "Saved diagnostics size => ", saved_diagnostics%get_length()
       call log_event( log_scratch_space, LOG_LEVEL_INFO )
     end if
