@@ -16,6 +16,7 @@ module bl_exp_diags_mod
   use field_parent_mod,              only: field_parent_type
   use field_collection_mod,          only: field_collection_type
   use field_collection_iterator_mod, only: field_collection_iterator_type
+  use field_from_metadata_mod,       only: init_field_from_metadata
   use integer_field_mod,             only: integer_field_type
   use log_mod,                       only: log_event,         &
                                            log_scratch_space, &
@@ -33,51 +34,45 @@ module bl_exp_diags_mod
 
   public  :: initialise_diags_for_bl_exp
   public  :: output_diags_for_bl_exp
-  public  :: save_diags_for_bl_exp
-  private :: overwrite_field
 
 contains
 
   !> @brief Initialise fields for locally-computed diagnostics
-  !> @param[in]    modeldb            ModelDB containing the model configuration.
-  !> @param[inout] zht                Turbulent mixing height
-  !> @param[inout] oblen              Obukhov length
-  !> @param[inout] cape_undilute      CAPE from an undilute parcel ascent
-  subroutine initialise_diags_for_bl_exp(modeldb, zht, oblen, cape_undilute)
+  !> @param[inout] zht                    Turbulent mixing height
+  !> @param[inout] oblen                  Obukhov length
+  !> @param[inout] cape_undilute          CAPE from an undilute parcel ascent
+  !> @param[in]    requested_diagnostics  List of diagnostics requested by an app
+
+  subroutine initialise_diags_for_bl_exp(zht, oblen, cape_undilute, requested_diagnostics)
 
     implicit none
 
-    type( modeldb_type ), intent(in)    :: modeldb
-    type( field_type ),   intent(inout) :: zht
-    type( field_type ),   intent(inout) :: oblen
-    type( field_type ),   intent(inout) :: cape_undilute
+    type( field_type ),                 intent(inout) :: zht
+    type( field_type ),                 intent(inout) :: oblen
+    type( field_type ),                 intent(inout) :: cape_undilute
+    character( len=str_def ), optional ,intent(in)    :: requested_diagnostics(:)
 
     integer( tik )                    :: id
     integer( kind=i_def )             :: idx
-    logical( kind=l_def )             :: activate_oblen
-    character( len=str_def ), pointer :: requested_diagnostics(:)
-
-    nullify( requested_diagnostics )
+    logical( kind=l_def )             :: force_allocate_oblen
 
     if ( LPROF ) call start_timing( id, 'diags.bl_exp' )
 
     zht_flag = init_diag( zht, 'turbulence__zht' )
     cape_undilute_flag = init_diag( cape_undilute, 'convection__cape_undilute' )
 
-    activate_oblen = .false.
+    force_allocate_oblen = .false.
     ! Activate fields that are required for caching.
-    if (modeldb%values%key_value_exists( "requested_diagnostics" )) then
-      call modeldb%values%get_value( "requested_diagnostics", requested_diagnostics )
-
-      do idx=1, size( requested_diagnostics )
-        select case (trim( requested_diagnostics(idx) ))
+    if (present(requested_diagnostics)) then
+      do idx = lbound(requested_diagnostics, 1), ubound(requested_diagnostics, 1)
+        select case (trim(requested_diagnostics(idx)))
           case ("turbulence__oblen")
-            activate_oblen = .true.
+            force_allocate_oblen = .true.
         end select
       end do
     end if
 
-    oblen_flag = init_diag( oblen, 'turbulence__oblen', activate=activate_oblen )
+    oblen_flag = init_diag( oblen, 'turbulence__oblen', force_allocate=force_allocate_oblen )
 
     if ( LPROF ) call stop_timing( id, 'diags.bl_exp' )
 
@@ -166,66 +161,4 @@ contains
 
   end subroutine output_diags_for_bl_exp
 
-  !> @brief Overwrite a field in a field collection only if they are available.
-  !> @param[inout] collection          Field collection to search and overwrite.
-  !> @param[in]    field_to_copy       New field to replace the existing field.
-  subroutine overwrite_field(collection, field_to_copy)
-
-    implicit none
-
-    type( field_collection_type ), intent(inout) :: collection
-    type( field_type ),            intent(in)    :: field_to_copy
-
-    ! local
-    type( field_type )          :: new_field
-    type( field_type ), pointer :: existing_field
-
-    nullify( existing_field )
-
-    if (collection%field_exists( field_to_copy%get_name() )) then
-      call collection%get_field( field_to_copy%get_name(), existing_field )
-      call field_to_copy%copy_field_serial( existing_field )
-    else
-      call field_to_copy%copy_field_serial( new_field )
-      call collection%add_field( new_field )
-    end if
-
-  end subroutine overwrite_field
-
-  !> @brief Save diagnostics to a modeldb.
-  !> @param[in]    modeldb             ModelDB containing the model fields.
-  !> @param[in]    oblen               Obukhov length
-  subroutine save_diags_for_bl_exp(modeldb, oblen)
-
-    implicit none
-
-    ! Prognostic fields to output
-    type( modeldb_type ), intent(in) :: modeldb
-    type( field_type ),   intent(in) :: oblen
-
-    ! Local vars
-    integer( tik )  :: id
-
-    type( field_collection_type ), pointer :: diagnostic_collection
-    character( len=str_def ), pointer      :: requested_diagnostics(:)
-    integer( kind=i_def )                  :: idx
-
-    if ( LPROF ) call start_timing( id, 'diags.bl_exp' )
-
-    nullify( diagnostic_collection, requested_diagnostics )
-
-    ! Write requested diagnostic variables to modeldb.
-    call modeldb%values%get_value( "requested_diagnostics", requested_diagnostics )
-    diagnostic_collection => modeldb%fields%get_field_collection( "saved_diagnostics" )
-
-    ! Go through requested diagnostics and overwrite those that are available.
-    do idx=1,size( requested_diagnostics )
-      select case (trim( requested_diagnostics(idx) ))
-        case ("turbulence__oblen")
-          call overwrite_field( diagnostic_collection, oblen )
-      end select
-    end do
-
-    if ( LPROF ) call stop_timing( id, 'diags.bl_exp' )
-  end subroutine save_diags_for_bl_exp
 end module bl_exp_diags_mod

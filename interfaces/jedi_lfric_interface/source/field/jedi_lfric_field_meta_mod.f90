@@ -38,7 +38,7 @@ module jedi_lfric_field_meta_mod
     !> A list of variable prefixes for diagnostic variables.
     !> This is relevant for variables read from the NL model that are calculated
     !> as diagnostics during the model run.
-    !> Defaults to "none" if this variable is not a requestable diagnostic.
+    !> Defaults to "" if this variable is not a requestable diagnostic.
     character( len=str_def ), allocatable :: variable_diagnostic_prefix(:)
 
   contains
@@ -251,7 +251,7 @@ function variable_is_requestable_diagnostic(self, variable_index) &
   character( len=str_def ) :: diagnostic_prefix
 
   diagnostic_prefix = self%get_variable_diagnostic_prefix(variable_index)
-  is_requestable_diagnostic = trim(diagnostic_prefix) /= "none"
+  is_requestable_diagnostic = trim(diagnostic_prefix) /= ""
 
 end function variable_is_requestable_diagnostic
 

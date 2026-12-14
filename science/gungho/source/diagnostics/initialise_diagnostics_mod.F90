@@ -65,9 +65,16 @@ contains
   !> @param[in, optional] force_mesh       Override derived mesh
   !> @param[in, optional] force_rad_levels Override derived radiation levels
   !> @param[in, optional] deactivate       Force-deactivate field
+  !> @param[in, optional] force_allocation Force the field to be allocated
   !> @return                               Sampling status of the field
-  function init_diagnostic_field(field, unique_id,                            &
-    activate, force_mesh, force_rad_levels, deactivate) result (sampling_on)
+  function init_diagnostic_field(field,                  &
+                                 unique_id,              &
+                                 activate,               &
+                                 force_mesh,             &
+                                 force_rad_levels,       &
+                                 deactivate,             &
+                                 force_allocation)       &
+      result (sampling_on)
 
     implicit none
 
@@ -77,11 +84,13 @@ contains
     logical(l_def), optional,           intent(in)  :: deactivate
     type(mesh_type), pointer, optional, intent(in)  :: force_mesh
     integer(kind=i_def), optional,      intent(in)  :: force_rad_levels
+    logical(l_def), optional,           intent(in)  :: force_allocation
 
     logical(kind=l_def) :: is_activated
     logical(kind=l_def) :: is_deactivated
     logical(kind=l_def) :: sampling_on
     logical(kind=l_def) :: active
+    logical(kind=l_def) :: empty
     character(str_def)  :: status
 
     procedure(write_interface), pointer :: write_behaviour => null()
@@ -102,6 +111,9 @@ contains
         is_deactivated = .true.
       end if
     end if
+
+    ! is_activated = activated
+    ! is_deactivated = deactivated
     if (is_activated) then
       active = .true.
       status = activated
@@ -117,8 +129,13 @@ contains
       end if
     end if
 
+    empty = .not. active
+    if (present(force_allocation)) then 
+      empty = empty .and. .not. force_allocation
+    end if
+
     call init_field_from_metadata( &
-      field, unique_id, empty=(.not. active), &
+      field, unique_id, empty=empty, &
       force_mesh=force_mesh, force_rad_levels=force_rad_levels, &
       diag_status=status)
 
