@@ -72,7 +72,8 @@ contains
       end do
     end if
 
-    oblen_flag = init_diag( oblen, 'turbulence__oblen', force_allocate=force_allocate_oblen )
+    oblen_flag = init_diag( oblen, 'turbulence__oblen', &
+                            force_allocation=force_allocate_oblen )
 
     if ( LPROF ) call stop_timing( id, 'diags.bl_exp' )
 

@@ -11,7 +11,7 @@ module initialise_diagnostics_mod
   use constants_mod,                   only: i_def, l_def, str_def
   use field_mod,                       only: field_type
   use mesh_mod,                        only: mesh_type
-  use lfric_xios_diag_mod,             only: field_is_active
+  use lfric_xios_diag_mod,             only: field_is_active, field_is_read_only
   use io_config_mod,                   only: diag_always_on_sampling, use_xios_io
   use field_from_metadata_mod,         only: init_field_from_metadata
   use field_parent_mod,                only: write_interface
@@ -58,6 +58,11 @@ contains
   !> Pass activate=.true. for fields needed as dependencies. If activate
   !> is not passed, the field's status will be derived from the XIOS metadata.
   !> Passing activate=.false. is equivalent to not passing activate.
+  !> Pass force_allocation=.true. for fields that must hold data even when not
+  !> sampled (e.g. read in at start-up and cached). Such a field is allocated
+  !> regardless of its XIOS status; if XIOS defines it as read-only (read_access)
+  !> the returned sampling status is false, so it is not written. Otherwise the
+  !> sampling status follows the XIOS metadata.
   !> @post  The field name will be set equal to the XIOS id passed in.
   !> @param[out]          field            Field to initialise
   !> @param[in]           unique_id        XIOS id of field
@@ -65,7 +70,8 @@ contains
   !> @param[in, optional] force_mesh       Override derived mesh
   !> @param[in, optional] force_rad_levels Override derived radiation levels
   !> @param[in, optional] deactivate       Force-deactivate field
-  !> @param[in, optional] force_allocation Force the field to be allocated
+  !> @param[in, optional] force_allocation Force the field to be allocated, even
+  !>                                       if inactive; not sampled if XIOS only reads it
   !> @return                               Sampling status of the field
   function init_diagnostic_field(field,                  &
                                  unique_id,              &
@@ -91,6 +97,7 @@ contains
     logical(kind=l_def) :: sampling_on
     logical(kind=l_def) :: active
     logical(kind=l_def) :: empty
+    logical(kind=l_def) :: force_alloc
     character(str_def)  :: status
 
     procedure(write_interface), pointer :: write_behaviour => null()
@@ -112,6 +119,16 @@ contains
       end if
     end if
 
+    ! A force-allocated field is allocated even when not sampled. If XIOS only
+    ! reads it (read-mode file), it must not be sampled for writing; any
+    ! write request in the XIOS config is otherwise honoured.
+    ! NOTE(@mo-joshuacolclough): I am not sure about implications of this.
+    force_alloc = .false.
+    if (present(force_allocation)) force_alloc = force_allocation
+    if (force_alloc .and. use_xios_io) then
+      if (field_is_read_only(unique_id)) sampling_on = .false.
+    end if
+
     ! is_activated = activated
     ! is_deactivated = deactivated
     if (is_activated) then
@@ -129,10 +146,7 @@ contains
       end if
     end if
 
-    empty = .not. active
-    if (present(force_allocation)) then 
-      empty = empty .and. .not. force_allocation
-    end if
+    empty = .not. active .and. .not. force_alloc
 
     call init_field_from_metadata( &
       field, unique_id, empty=empty, &
