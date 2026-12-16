@@ -83,7 +83,8 @@ module gungho_init_fields_mod
                                                  write_state
   use boundaries_config_mod,              only : limited_area
   use create_iau_fields_mod,              only : create_iau_fields
-  use create_jedi_diagnostic_fields_mod,  only : create_jedi_diagnostic_fields
+  use create_jedi_diagnostic_fields_mod,  only : create_jedi_diagnostic_fields, &
+                                                 read_jedi_diagnostic_fields
   use create_lbcs_mod,                    only : create_lbc_fields
   use create_gungho_prognostics_mod,      only : create_gungho_prognostics
   use create_physics_prognostics_mod,     only : create_physics_prognostics
@@ -1218,9 +1219,7 @@ subroutine create_model_data( modeldb,           &
     end if
 
     if ( jedi_diagnostics ) then
-      call log_event( 'JEDI DIAGNOSTICS: Read from diagnostic file.', LOG_LEVEL_INFO )
-      field_collection_ptr => modeldb%fields%get_field_collection("saved_diagnostics")
-      call read_state( field_collection_ptr )
+      call read_jedi_diagnostic_fields(modeldb)
     end if
 
   end subroutine initialise_model_data

@@ -727,6 +727,9 @@ contains
     type(field_type), pointer :: cf_liq_pre_fast
 #endif
 
+    type(field_collection_type), pointer :: cached_diag_fields
+    character(len=str_def),      pointer :: requested_diagnostics(:)
+
     type(operator_type), pointer :: mm_wt
     type(operator_type), pointer :: mm_vel
 
@@ -1024,6 +1027,12 @@ contains
         !--------------------------------------------------------------------
         ! Call the fast physics terms
         !--------------------------------------------------------------------
+        nullify(cached_diag_fields, requested_diagnostics)
+        if (modeldb%values%key_value_exists("requested_diagnostics")) then
+          call modeldb%values%get_value("requested_diagnostics", requested_diagnostics)
+          cached_diag_fields => modeldb%fields%get_field_collection("saved_diagnostics")
+        end if
+
         call fast_physics(self%config,                                         &
                           self%du, self%dtheta, mr,                            &
                           self%state_n(igh_t), self%state_n(igh_d),            &
@@ -1038,7 +1047,8 @@ contains
                           spt_power_law,                                       &
                           skeb_spectral_coeffc, skeb_spectral_coeffs,          &
                           skeb_power_law,                                      &
-                          outer, model_clock, cast_dt)
+                          outer, model_clock, cast_dt,                         &
+                          cached_diag_fields, requested_diagnostics)
 
         if (smagorinsky .and. smagorinsky_placement == smagorinsky_placement_outer) then
           call smagorinsky_alg(self%config,                                    &

@@ -126,11 +126,11 @@ module jedi_setup_field_meta_data_mod
       case ( "u10m" )                ! DIAGNOSTIC - bl_imp_diags
         function_space = W3
         is_2d = .true.
-        ! diagnostic_prefix = ?
+        diagnostic_prefix = "surface__"
       case ( "v10m" )                ! DIAGNOSTIC - bl_imp_diags
         function_space = W3
         is_2d = .true.
-        ! diagnostic_prefix = ?
+        diagnostic_prefix = "surface__"
       case ( "land_fraction" )       ! DIAGNOSTIC - xios
         function_space = W3
         is_2d = .true.

@@ -12,6 +12,8 @@ module bl_imp_alg_mod
   use model_clock_mod,               only: model_clock_type
   use field_mod,                     only: field_type
   use integer_field_mod,             only: integer_field_type
+  use field_cache_to_collection_alg_mod, &
+                                     only: cache_field_to_collection
   use field_collection_mod,          only: field_collection_type
   use fs_continuity_mod,             only: W1, W2, W3, Wtheta
   use sci_geometric_constants_mod,   only: get_height_fv, get_da_at_w2, &
@@ -103,7 +105,8 @@ contains
                         orography_fields, turbulence_fields,             &
                         convection_fields, cloud_fields, surface_fields, &
                         soil_fields, snow_fields, microphysics_fields,   &
-                        aerosol_fields, outer, model_clock)
+                        aerosol_fields, outer, model_clock,              &
+                        cached_diag_fields, requested_diagnostics)
 
     use bl_imp_kernel_mod,      only: bl_imp_kernel_type
     use bl_imp2_kernel_mod,     only: bl_imp2_kernel_type
@@ -141,6 +144,9 @@ contains
     type( field_collection_type ), intent(in)    :: aerosol_fields
     integer(kind=i_def),           intent(in)    :: outer
     class(model_clock_type),       intent(in)    :: model_clock
+    type( field_collection_type ), pointer, &
+                         optional, intent(inout) :: cached_diag_fields
+    character( len=* ), optional, intent(in)     :: requested_diagnostics(:)
 
     ! Temporary fields unpacked fields from collections
     type( field_type ), pointer :: exner_in_wth   => null()
@@ -210,6 +216,7 @@ contains
     type( field_type ) :: u_physics_star
     type( field_type ) :: dissip, diss_u, diss_v, diss_w
     type( field_type ) :: wind10m_w2, u10m, v10m, w10m, u10m2, v10m2
+    logical( l_def )   :: winds_caching_requested, calc_winds
     type( field_type ) :: wind10m_neut_w2, pseudotau_w2
     type( field_type ) :: wspd10m_neut, u10m_neut, v10m_neut
     type( field_type ) :: taux, tauy, tauz
@@ -288,6 +295,13 @@ contains
     call surface_fields%get_field('tauy_ssi', tauy_ssi)
 
     mesh => theta%get_mesh()
+
+    ! Are the 10m winds needed for caching?
+    winds_caching_requested = .false.
+    if (present(requested_diagnostics)) then
+      winds_caching_requested = any(requested_diagnostics == 'surface__u10m' .or. &
+                                    requested_diagnostics == 'surface__v10m')
+    end if
 
     height_wth => get_height_fv(config, mesh, Wtheta)
     height_w1  => get_height_fv(config, mesh, W1)
@@ -452,6 +466,34 @@ contains
 
     if ( LPROF ) call stop_timing( id, 'bl.implicit' )
 
+    ! Calculate zonal and meridional wind speeds on the last iteration only -
+    ! done here as it's needed for coupling, ukca and caching, which don't
+    ! require XIOS
+    calc_winds = outer == outer_iterations .and. &
+                 (winds_caching_requested .or. &
+                  (use_xios_io .and. (write_diag .or. l_esm_couple .or. &
+                                      l_esm_couple_test .or. &
+                                      glomap_mode == glomap_mode_ukca .or. &
+                                      glomap_mode == glomap_mode_dust_and_clim)))
+    if (calc_winds) then
+      call zh%copy_field_properties(w10m)
+      call map_physics_winds(config, u10m, v10m, w10m, wind10m_w2)
+      ! Calculate the 10m windspeed
+      call u10m%copy_field_properties(u10m2)
+      call v10m%copy_field_properties(v10m2)
+      call invoke(setval_X(u10m2, u10m),                                     &
+                  setval_X(v10m2, v10m),                                     &
+                  inc_X_powint_n(u10m2, 2_i_def),                            &
+                  inc_X_powint_n(v10m2, 2_i_def),                            &
+                  X_plus_Y(wspd10m,u10m2,v10m2),                             &
+                  inc_X_powreal_a(wspd10m, 0.5_r_def) )
+
+      if (winds_caching_requested) then
+        call cache_field_to_collection( cached_diag_fields, requested_diagnostics, u10m )
+        call cache_field_to_collection( cached_diag_fields, requested_diagnostics, v10m )
+      end if
+    end if
+
     ! Calculate and output fields on last iteration only
     if (use_xios_io .and. outer == outer_iterations) then
 
@@ -462,24 +504,6 @@ contains
       if (write_diag .OR. l_esm_couple .OR. l_esm_couple_test) then
         call zh%copy_field_properties(tauz_ssi)
         call map_physics_winds(config, taux_ssi, tauy_ssi, tauz_ssi, tau_ssi_w2)
-      end if
-
-      ! Calculate zonal and meridional wind speeds - done here as it's
-      ! needed for coupling and ukca
-      if (write_diag .or. l_esm_couple .or. l_esm_couple_test .or. &
-           glomap_mode == glomap_mode_ukca .or. &
-           glomap_mode == glomap_mode_dust_and_clim ) then
-        call zh%copy_field_properties(w10m)
-        call map_physics_winds(config, u10m, v10m, w10m, wind10m_w2)
-        ! Calculate the 10m windspeed
-        call u10m%copy_field_properties(u10m2)
-        call v10m%copy_field_properties(v10m2)
-        call invoke(setval_X(u10m2, u10m),                                     &
-                    setval_X(v10m2, v10m),                                     &
-                    inc_X_powint_n(u10m2, 2_i_def),                            &
-                    inc_X_powint_n(v10m2, 2_i_def),                            &
-                    X_plus_Y(wspd10m,u10m2,v10m2),                             &
-                    inc_X_powreal_a(wspd10m, 0.5_r_def) )
       end if
 
       ! Output the BL diagnostics
