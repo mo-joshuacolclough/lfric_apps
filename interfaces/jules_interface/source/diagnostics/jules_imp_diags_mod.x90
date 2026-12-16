@@ -33,6 +33,7 @@ module jules_imp_diags_mod
   logical( l_def ) :: q1p5m_flag
   logical( l_def ) :: qcl1p5m_flag
   logical( l_def ) :: rh1p5m_flag
+  logical( l_def ) :: grid_surface_temperature_flag
   logical( l_def ) :: t1p5m_ssi_flag
   logical( l_def ) :: q1p5m_ssi_flag
   logical( l_def ) :: qcl1p5m_ssi_flag
@@ -85,6 +86,11 @@ contains
   !> @param[in,out] surf_radnet        surface net downward radiative flux on tiles
   !> @param[in,out] surf_lw_up         surface upward longwave flux on tiles
   !> @param[in,out] surf_lw_down       surface downward longwave flux on tiles
+  !> @param[in,out] grid_surface_temperature  Grid-box mean surface temperature
+  !> @param[out]    calc_grid_surface_temperature  True if the field is allocated
+  !>                                  (sampled or requested) and should be calculated
+  !> @param[in]     requested_diagnostics  Optional names of diagnostics to cache;
+  !>                                  any requested here are always allocated
   subroutine initialise_diags_for_jules_imp(loop, t1p5m_surft, q1p5m_surft, &
                                             t1p5m, q1p5m, qcl1p5m, rh1p5m,  &
                                             t1p5m_ssi, q1p5m_ssi,           &
@@ -96,7 +102,10 @@ contains
                                             snomlt_surf_htf, soil_evap,     &
                                             soil_surf_ht_flux,              &
                                             surf_sw_net, surf_radnet,       &
-                                            surf_lw_up, surf_lw_down)
+                                            surf_lw_up, surf_lw_down,       &
+                                            grid_surface_temperature,       &
+                                            calc_grid_surface_temperature,  &
+                                            requested_diagnostics)
 
     implicit none
 
@@ -112,15 +121,41 @@ contains
     type( field_type ), intent(inout) :: soil_surf_ht_flux
     type( field_type ), intent(inout) :: surf_sw_net, surf_radnet
     type( field_type ), intent(inout) :: surf_lw_up, surf_lw_down
+    type( field_type ), intent(inout) :: grid_surface_temperature
+    logical( l_def ),   intent(out)   :: calc_grid_surface_temperature
+    character(len=*), optional, intent(in) :: requested_diagnostics(:)
 
     integer, intent(in) :: loop
 
     logical( l_def ) :: ignore
 
+    ! Derived from the final tile temperatures, so only needed on the 2nd loop
+    calc_grid_surface_temperature = .false.
+    if (loop == 2) then
+      grid_surface_temperature_flag = init_diag(grid_surface_temperature, &
+                                         'surface__grid_surface_temperature')
+      calc_grid_surface_temperature = grid_surface_temperature_flag
+      if (present(requested_diagnostics)) then
+        ! Allocate for caching, without enabling any output
+        if (.not. grid_surface_temperature_flag .and. &
+            any(requested_diagnostics == 'surface__grid_surface_temperature')) then
+          ignore = init_diag(grid_surface_temperature, &
+                             'surface__grid_surface_temperature', activate=.true.)
+          calc_grid_surface_temperature = .true.
+        end if
+      end if
+    end if
+
     ! Diagnostics computed within the kernel - these are computed on 1st loop
     ! currently they are initialised on all loops but possibly not needed on 2nd
     ! 2D fields
     rh1p5m_flag = init_diag(rh1p5m, 'surface__rh1p5m')
+    if (present(requested_diagnostics)) then
+      ! Allocate for caching, without enabling any output
+      if (.not. rh1p5m_flag .and. any(requested_diagnostics == 'surface__rh1p5m')) then
+        ignore = init_diag(rh1p5m, 'surface__rh1p5m', activate=.true.)
+      end if
+    end if
     rh1p5m_ssi_flag = init_diag(rh1p5m_ssi, 'surface__rh1p5m_ssi')
     t10m_ssi_flag = init_diag(t10m_ssi, 'surface__t10m_ssi')
     q10m_ssi_flag = init_diag(q10m_ssi, 'surface__q10m_ssi', activate=t10m_ssi_flag)
@@ -179,6 +214,13 @@ contains
       t1p5m_land_flag = init_diag(t1p5m_land, 'surface__t1p5m_land')
       q1p5m_land_flag = init_diag(q1p5m_land, 'surface__q1p5m_land')
       qcl1p5m_land_flag = init_diag(qcl1p5m_land, 'surface__qcl1p5m_land')
+
+      ! Allocate fields requested for caching, without enabling any output
+      if (present(requested_diagnostics)) then
+        if (.not. t1p5m_flag .and. any(requested_diagnostics == 'surface__t1p5m')) then
+          ignore = init_diag(t1p5m, 'surface__t1p5m', activate=.true.)
+        end if
+      end if
 
       ! Initialise fields where another diagnostic depends on them
       if (samp_diag('turbulence__thermal_speed') .or. &
@@ -247,6 +289,8 @@ contains
   !> @param[in]     surf_radnet              surface net downward radiative flux on tiles
   !> @param[in]     surf_lw_up               surface upward longwave flux on tiles
   !> @param[in]     surf_lw_down             surface downward longwave flux on tiles
+  !> @param[in]     grid_surface_temperature Grid-box mean surface temperature,
+  !>                                         calculated by the caller on loop 2
   subroutine output_diags_for_jules_imp(loop, tile_heat_flux,                  &
                                      tile_moisture_flux, tile_temperature,     &
                                      snowice_sublimation, canopy_evap,         &
@@ -263,7 +307,7 @@ contains
                                      surf_ht_flux,                             &
                                      soil_surf_ht_flux, surf_sw_net,           &
                                      surf_radnet, surf_lw_up,                  &
-                                     surf_lw_down)
+                                     surf_lw_down, grid_surface_temperature)
 
   implicit none
 
@@ -284,12 +328,13 @@ contains
   type( field_type ), intent(in)    :: surf_ht_flux, soil_surf_ht_flux
   type( field_type ), intent(in)    :: surf_sw_net, surf_radnet
   type( field_type ), intent(in)    :: surf_lw_up, surf_lw_down
+  type( field_type ), intent(in)    :: grid_surface_temperature
 
   integer, intent(in) :: loop
 
   ! Local variables
   type( field_type ) :: land_surface_temperature, grid_canopy_evap, &
-       grid_surface_temperature, grid_latent_heat, grid_sublimation, &
+       grid_latent_heat, grid_sublimation, &
        sea_ice_surface_temperature, land_mean_heat_flux, &
        land_mean_latent_heat, ssi_mean_heat_flux, ssi_mean_latent_heat
   integer( tik )     :: id
@@ -307,12 +352,7 @@ contains
 
     ! Diagnostics locally computed here from prognostic fields - also do these
     ! on 2nd loop
-    if (init_diag(grid_surface_temperature, 'surface__grid_surface_temperature')) then
-      call invoke(weighted_ave_kernel_type(grid_surface_temperature,       &
-                                       tile_temperature, tile_fraction,    &
-                                       1, n_surf_tile))
-      call grid_surface_temperature%write_field()
-    end if
+    if (grid_surface_temperature_flag) call grid_surface_temperature%write_field()
 
     if(init_diag(land_surface_temperature, 'surface__land_surface_temperature')) then
       call invoke(weighted_ave_kernel_type(land_surface_temperature,       &

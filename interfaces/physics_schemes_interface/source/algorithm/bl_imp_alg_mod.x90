@@ -419,7 +419,8 @@ contains
                           qw, tl, dqw1, dtl1, ct_ctq1, ftl, fqw, rhokh,        &
                           mr_ice, latent_heat, t1p5m, q1p5m, qcl1p5m,          &
                           t1p5m_ssi, q1p5m_ssi, qcl1p5m_ssi, t1p5m_land,       &
-                          q1p5m_land, qcl1p5m_land)
+                          q1p5m_land, qcl1p5m_land,                            &
+                          cached_diag_fields, requested_diagnostics)
       call invoke(bl_imp2_kernel_type( outer, loop, wetrho_in_wth, exner,      &
                                        exner_in_wth, theta_latest, height_w3,  &
                                        height_wth, ntml, cumulus, dtheta_bl,   &

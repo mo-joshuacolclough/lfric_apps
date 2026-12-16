@@ -153,7 +153,7 @@ module jedi_setup_field_meta_data_mod
       case ( "t1p5m" )               ! DIAGNOSTIC - jules_imp_diags
         function_space = W3
         is_2d = .true.
-        ! diagnostic_prefix = ?
+        diagnostic_prefix = "surface__"
       case ( "oblen" )               ! DIAGNOSTIC - bl_exp_diags
         function_space = W3
         is_2d = .true.
@@ -161,11 +161,11 @@ module jedi_setup_field_meta_data_mod
       case ( "rh1p5m" )              ! DIAGNOSTIC - jules_imp_diags
         function_space = W3
         is_2d = .true.
-        ! diagnostic_prefix = ?
+        diagnostic_prefix = "surface__"
       case ( "grid_surface_temperature" )   ! DIAGNOSTIC - jules_imp_diags
         function_space = W3
         is_2d = .true.
-        ! diagnostic_prefix = ?
+        diagnostic_prefix = "surface__"
       case ( "orography" )           ! DIAGNOSTIC - xios
         function_space = W3
         is_2d = .true.
