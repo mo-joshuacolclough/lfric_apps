@@ -149,7 +149,7 @@ module jedi_setup_field_meta_data_mod
       case ( "pmsl" )                ! DIAGNOSTIC - gungho_diagnostics_driver
         function_space = W3
         is_2d = .true.
-        ! diagnostic_prefix = ?
+        diagnostic_prefix = "processed__"
       case ( "t1p5m" )               ! DIAGNOSTIC - jules_imp_diags
         function_space = W3
         is_2d = .true.

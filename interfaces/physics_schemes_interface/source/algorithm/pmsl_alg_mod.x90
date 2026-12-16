@@ -13,7 +13,8 @@ module pmsl_alg_mod
   use io_config_mod,           only: write_diag, use_xios_io
   use timing_mod,              only: start_timing, stop_timing, tik, LPROF
   use extrusion_config_mod,    only: number_of_layers, domain_height
-  use constants_mod,           only: r_def, i_def
+  use constants_mod,           only: r_def, i_def, str_def
+  use field_cache_to_collection_alg_mod, only: cache_field_to_collection
   use level_heights_mod,       only: eta_theta_levels
   use sci_geometric_constants_mod,   &
                                only: get_height_fv, get_panel_id, get_dx_at_w2
@@ -48,8 +49,12 @@ contains
   !> @param[in]  derived_fields  Group of derived fields
   !> @param[in]  theta_wth       potential temperature
   !> @param[in]  twod_mesh       Current 2d mesh
+  !> @param[in,out] cached_diag_fields  Collection that diagnostics are cached
+  !>                                    in (optional)
+  !> @param[in]  requested_diagnostics  Names of diagnostics to cache (optional)
 
-  subroutine pmsl_alg(config, exner_w3, derived_fields, theta_wth, twod_mesh)
+  subroutine pmsl_alg(config, exner_w3, derived_fields, theta_wth, twod_mesh, &
+                      cached_diag_fields, requested_diagnostics)
 
     use pmsl_kernel_mod, only: pmsl_kernel_type
     use pmsl_fgeo_kernel_mod, only: pmsl_fgeo_kernel_type
@@ -65,6 +70,11 @@ contains
     type( field_collection_type ), intent(in) :: derived_fields
     type( field_type ), intent(in)            :: theta_wth
     type( mesh_type ),  intent(in), pointer   :: twod_mesh
+    type( field_collection_type ), intent(inout), pointer, optional :: &
+                                                 cached_diag_fields
+    character( len=str_def ), intent(in), optional :: requested_diagnostics(:)
+
+    logical :: pmsl_requested
 
     ! Define PMSL field
     type( field_type ) :: pmsl, pmsl_unsmooth, t_at_mean_sea_level
@@ -94,11 +104,19 @@ contains
 
     if ( LPROF ) call start_timing( id, 'diags.pmsl' )
 
-    pmsl_flag = init_diag(pmsl, 'processed__pmsl')
-    pmsl_unsmooth_flag = init_diag(pmsl_unsmooth, 'processed__pmsl_unsmooth', &
-                                   activate = pmsl_flag)
+    pmsl_requested = .false.
+    if (present(requested_diagnostics)) then
+      pmsl_requested = any(requested_diagnostics == 'processed__pmsl')
+    end if
 
-    if ((pmsl_flag .or. pmsl_unsmooth_flag) .and. use_xios_io) then
+    ! A requested field is allocated even when XIOS doesn't sample it.
+    pmsl_flag = init_diag(pmsl, 'processed__pmsl', &
+                          force_allocation = pmsl_requested)
+    pmsl_unsmooth_flag = init_diag(pmsl_unsmooth, 'processed__pmsl_unsmooth', &
+                                   activate = pmsl_flag .or. pmsl_requested)
+
+    if (((pmsl_flag .or. pmsl_unsmooth_flag) .and. use_xios_io) &
+        .or. pmsl_requested) then
 
       ! Unpack fields
       call derived_fields%get_field('exner_in_wth', exner_wth)
@@ -120,11 +138,11 @@ contains
                   t_at_mean_sea_level))
 
       ! Output diagnostic
-      if (pmsl_unsmooth_flag) call pmsl_unsmooth%write_field()
+      if (pmsl_unsmooth_flag .and. use_xios_io) call pmsl_unsmooth%write_field()
 
     end if
 
-    if (pmsl_flag .and. use_xios_io) then
+    if ((pmsl_flag .and. use_xios_io) .or. pmsl_requested) then
 
       ! Calculate the geostrohpic forcing functions used for the smoothed PMSL
       call pmsl%copy_field_properties(f_vg)
@@ -180,7 +198,12 @@ contains
                   a_times_X(pmsl, p_zero, exner_m) )
 
       ! Output diagnostic
-      call pmsl%write_field()
+      if (pmsl_flag .and. use_xios_io) call pmsl%write_field()
+
+      if (pmsl_requested) then
+        call cache_field_to_collection( cached_diag_fields, &
+                                        requested_diagnostics, pmsl )
+      end if
 
     end if
 

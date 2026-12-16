@@ -16,7 +16,8 @@ module gungho_driver_mod
   use field_collection_mod,        only : field_collection_type
   use formulation_config_mod,      only : use_multires_coupling
   use gungho_diagnostics_driver_mod, &
-                                   only : gungho_diagnostics_driver
+                                   only : gungho_diagnostics_driver,           &
+                                          gungho_cache_requested_diagnostics
   use iau_time_control_mod,        only : calc_iau_ts_end
   use gungho_init_fields_mod,      only : create_model_data,         &
                                           create_physics_model_data, &
@@ -63,6 +64,7 @@ module gungho_driver_mod
   use section_choice_config_mod,   only : iau,                   &
                                           iau_sst,               &
                                           iau_surf,              &
+                                          jedi_diagnostics,      &
                                           stochastic_physics,    &
                                           stochastic_physics_um
   use io_value_mod,                only : io_value_type
@@ -505,6 +507,9 @@ contains
     !           Is this related to why XIOS cannot write at time 0? Diagnostics are only
     !           written to XIOS at this point.
     call gungho_step( mesh, twod_mesh, modeldb, modeldb%clock )
+
+    ! Calculate and cache any diagnostics requested by an application
+    call gungho_cache_requested_diagnostics( modeldb, twod_mesh )
 
     ! Use diagnostic output frequency to determine whether to write
     ! diagnostics on this timestep

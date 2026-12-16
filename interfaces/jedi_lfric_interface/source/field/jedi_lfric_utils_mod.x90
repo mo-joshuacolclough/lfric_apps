@@ -11,12 +11,13 @@
 
 module jedi_lfric_utils_mod
 
-  use constants_mod,                  only : r_def, i_def
+  use constants_mod,                  only : r_def, i_def, str_def
   use field_mod,                      only : field_type
   use field_collection_mod,           only : field_collection_type
   use field_parent_mod,               only : write_interface, &
                                              read_interface
   use function_space_collection_mod,  only : function_space_collection
+  use function_space_mod,             only : function_space_type
   use fs_continuity_mod,              only : W3, Wtheta, name_from_functionspace
   use log_mod,                        only : log_event,       &
                                              LOG_LEVEL_ERROR, &
@@ -27,10 +28,84 @@ module jedi_lfric_utils_mod
   use lfric_xios_write_mod,           only : write_field_generic
   use field_collection_mod,           only : field_collection_type
   use constants_mod,                  only : i_def
+  use planet_config_mod,              only : p_zero, one_over_kappa
+  use sci_level_extract_kernel_mod,   only : level_extract_kernel_type
 
   implicit none
 
   contains
+
+  !> @brief  Returns true if this field can be derived
+  !>         from prognostics.
+  !>
+  !> @param[in] field_name  The name of the variable
+  !> @return    derived     If the variable can be derived
+  function is_derivable_diagnostic( field_name ) result( derived )
+
+    implicit none
+
+    character(*), intent(in) :: field_name
+    logical                  :: derived
+
+    derived = ( trim(field_name) == "pressure_in_w3"  .or. &
+                trim(field_name) == "pressure_in_wth" .or. &
+                trim(field_name) == "pstar" )
+
+  end function is_derivable_diagnostic
+
+  !> @brief  Calculate a field that is derived from fields in a collection.
+  !>
+  !> @param[in]    field_name       The name of the variable to calculate
+  !> @param[inout] field_collection Collection holding the source fields
+  !> @param[in]    twod_mesh        The 2D mesh, for 2D derived fields
+  !> @param[inout] derived_field    The calculated field
+  recursive subroutine calculate_model_diagnostic( field_name, field_collection, &
+                                                   twod_mesh, derived_field )
+
+    implicit none
+
+    character(*),                intent(in)    :: field_name
+    type(field_collection_type), intent(inout) :: field_collection
+    type(mesh_type),             intent(in), pointer :: twod_mesh
+    type(field_type),            intent(inout) :: derived_field
+
+    type(field_type), pointer :: exner_ptr
+    type(field_type)          :: pressure_wth
+    type(function_space_type), pointer :: vector_space
+    character(len=str_def)    :: exner_name
+    integer(i_def), parameter :: surface_layer = 0
+    integer(i_def), parameter :: first_data    = 0
+
+    nullify( exner_ptr, vector_space )
+
+    select case ( trim(field_name) )
+    case ( "pressure_in_w3", "pressure_in_wth" )
+      if ( trim(field_name) == "pressure_in_w3" ) then
+        exner_name = "exner"
+      else
+        exner_name = "exner_in_wth"
+      end if
+      call get_model_field( exner_name, field_collection, exner_ptr )
+      call exner_ptr%copy_field_properties( derived_field )
+      call invoke( setval_X( derived_field, exner_ptr ),             &
+                   inc_X_powreal_a( derived_field, one_over_kappa ), &
+                   inc_a_times_X( p_zero, derived_field ) )
+
+    case ( "pstar" )
+      call calculate_model_diagnostic( "pressure_in_wth", field_collection, &
+                                       twod_mesh, pressure_wth )
+      vector_space => function_space_collection%get_fs( twod_mesh, 0, 0, W3 )
+      call derived_field%initialise( vector_space )
+      call invoke( level_extract_kernel_type( derived_field, pressure_wth, &
+                                              surface_layer, first_data ) )
+
+    case default
+      write(log_scratch_space, '(3A)') "lfric_da: no derivation for the ", &
+                                       "variable: ", trim(field_name)
+      call log_event( log_scratch_space, LOG_LEVEL_ERROR )
+    end select
+
+  end subroutine calculate_model_diagnostic
 
   !> @brief  Get pointer to field stored in the input field_collection.
   !>

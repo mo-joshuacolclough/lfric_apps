@@ -419,7 +419,10 @@ end subroutine write_file
 !>
 subroutine from_modeldb( self )
 
-  use jedi_lfric_utils_mod,  only: get_model_field
+  use jedi_lfric_utils_mod,  only: get_model_field,         &
+                                   is_derivable_diagnostic, &
+                                   calculate_model_diagnostic
+  use mesh_mod,              only: mesh_type
 
   implicit none
 
@@ -429,6 +432,8 @@ subroutine from_modeldb( self )
   integer(i_def)                                  :: ivar
   type( atlas_field_interface_type ), allocatable :: field_to_modeldb
   type(field_type), pointer                       :: lfric_field_ptr
+  type(field_type), allocatable, target           :: derived_field
+  type(mesh_type), pointer                        :: twod_mesh
   real(real64), pointer                           :: atlas_data_ptr(:,:)
   integer(i_def), pointer                         :: horizontal_map_ptr(:)
   integer(i_def)                                  :: n_variables
@@ -444,10 +449,11 @@ subroutine from_modeldb( self )
   !>       call transform_winds(...)
 
   nullify( depository, saved_diagnostics, active_field_collection, &
-           lfric_field_ptr, atlas_data_ptr, horizontal_map_ptr )
+           lfric_field_ptr, atlas_data_ptr, horizontal_map_ptr, twod_mesh )
 
   ! Setup interfaces
   depository => self%modeldb%fields%get_field_collection("depository")
+  twod_mesh  => self%geometry%get_twod_mesh()
 
   saved_diagnostics => self%modeldb%fields%get_field_collection("saved_diagnostics")
   n_variables = self%field_meta_data%get_n_variables()
@@ -468,8 +474,17 @@ subroutine from_modeldb( self )
       active_field_collection => depository
     endif
 
-    call get_model_field( varname, &
-                          active_field_collection, lfric_field_ptr )
+    if ( is_derivable_diagnostic( varname ) ) then
+      ! Calculated from the model state, not stored in a collection.
+      if ( allocated( derived_field ) ) deallocate( derived_field )
+      allocate( derived_field )
+      call calculate_model_diagnostic( varname, depository, twod_mesh, &
+                                       derived_field )
+      lfric_field_ptr => derived_field
+    else
+      call get_model_field( varname, &
+                            active_field_collection, lfric_field_ptr )
+    end if
 
     atlas_data_ptr => self%fields(ivar)%get_data()
 
@@ -483,6 +498,9 @@ subroutine from_modeldb( self )
     ! Copy to the Atlas emulator fields.
     call field_to_modeldb%copy_from_lfric()
   end do
+  if ( allocated( derived_field ) ) then
+    deallocate( derived_field )
+  end if
 end subroutine from_modeldb
 
 !> @brief    Setup Atlas-LFRic interface_fields that enables copying
