@@ -85,91 +85,72 @@ module jedi_setup_field_meta_data_mod
 
     ! Return the function_space and is_2d for a given variable name:
     select case ( variable_name )
-      case ( "theta" )               ! PROGNOSTIC
+      case ( "theta" )
         function_space = Wtheta
-      case ( "bulk_fraction" )       ! PROGNOSTIC
+      case ( "bulk_fraction" )
         function_space = Wtheta
-      case ( "pressure_in_wth" )     ! DIAGNOSTIC - gungho_diagnostics_driver
+      case ( "pressure_in_wth" )
         function_space = Wtheta
-        ! diagnostic_prefix = ?
-      case ( "exner_in_wth" )        ! PROGNOSTIC
+      case ( "exner_in_wth" )
         function_space = Wtheta
-      case ( "height_wtheta" )       ! ANCIl
+      case ( "w_in_wth" )
         function_space = Wtheta
-      case ( "w_in_wth" )            ! PROGNOSTIC
+      case ( "m_v" )
         function_space = Wtheta
-      case ( "m_v" )                 ! PROGNOSTIC
+      case ( "m_cl" )
         function_space = Wtheta
-      case ( "m_cl" )                ! PROGNOSTIC
+      case ( "m_r" )
         function_space = Wtheta
-      case ( "m_r" )                 ! PROGNOSTIC
+      case ( "m_s" )
         function_space = Wtheta
-      case ( "m_s" )                 ! PROGNOSTIC
+      case ( "frozen_fraction" )
         function_space = Wtheta
-      case ( "frozen_fraction" )     ! PROGNOSTIC
+      case ( "liquid_fraction" )
         function_space = Wtheta
-      case ( "liquid_fraction" )     ! PROGNOSTIC
-        function_space = Wtheta
-      case ( "pressure_in_w3" )      ! DIAGNOSTIC - gungho_diagnostics_driver
+      case ( "pressure_in_w3" )
         function_space = W3
-        ! diagnostic_prefix = ?
-      case ( "rho" )                 ! PROGNOSTIC
+      case ( "rho" )
         function_space = W3
-      case ( "exner" )               ! PROGNOSTIC
+      case ( "exner" )
         function_space = W3
-      case ( "u_in_w3" )             ! PROGNOSTIC
+      case ( "u_in_w3" )
         function_space = W3
-      case ( "v_in_w3" )             ! PROGNOSTIC
+      case ( "v_in_w3" )
         function_space = W3
-      case ( "height_w3" )           ! ANCIL
-        function_space = W3
-      case ( "u10m" )                ! DIAGNOSTIC - bl_imp_diags
+      case ( "u10m" )
         function_space = W3
         is_2d = .true.
         diagnostic_prefix = "surface__"
-      case ( "v10m" )                ! DIAGNOSTIC - bl_imp_diags
+      case ( "v10m" )
         function_space = W3
         is_2d = .true.
         diagnostic_prefix = "surface__"
-      case ( "land_fraction" )       ! DIAGNOSTIC - xios
+      case ( "ustar" )
         function_space = W3
         is_2d = .true.
-        ! diagnostic_prefix = ?
-      case ( "sea_ice_fraction" )    ! DIAGNOSTIC - xios
+      case ( "pstar" )
         function_space = W3
         is_2d = .true.
-        ! diagnostic_prefix = ?
-      case ( "ustar" )               ! PROGNOSTIC
-        function_space = W3
-        is_2d = .true.
-      case ( "pstar" )               ! DIAGNOSTIC - xios
-        function_space = W3
-        is_2d = .true.
-        ! diagnostic_prefix = ?
-      case ( "pmsl" )                ! DIAGNOSTIC - gungho_diagnostics_driver
+      case ( "pmsl" )
         function_space = W3
         is_2d = .true.
         diagnostic_prefix = "processed__"
-      case ( "t1p5m" )               ! DIAGNOSTIC - jules_imp_diags
+      case ( "t1p5m" )
         function_space = W3
         is_2d = .true.
         diagnostic_prefix = "surface__"
-      case ( "oblen" )               ! DIAGNOSTIC - bl_exp_diags
+      case ( "oblen" )
         function_space = W3
         is_2d = .true.
         diagnostic_prefix = "turbulence__"
-      case ( "rh1p5m" )              ! DIAGNOSTIC - jules_imp_diags
+      case ( "rh1p5m" )
         function_space = W3
         is_2d = .true.
         diagnostic_prefix = "surface__"
-      case ( "grid_surface_temperature" )   ! DIAGNOSTIC - jules_imp_diags
+      case ( "grid_surface_temperature" )
         function_space = W3
         is_2d = .true.
         diagnostic_prefix = "surface__"
-      case ( "orography" )           ! DIAGNOSTIC - xios
-        function_space = W3
-        is_2d = .true.
-        ! diagnostic_prefix = ?
       case default
         write ( log_scratch_space, '(4A)' )                          &
                 "jedi_setup_field_meta_data_mod::get_field_info:: ", &

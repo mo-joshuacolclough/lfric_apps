@@ -64,7 +64,6 @@ module gungho_driver_mod
   use section_choice_config_mod,   only : iau,                   &
                                           iau_sst,               &
                                           iau_surf,              &
-                                          jedi_diagnostics,      &
                                           stochastic_physics,    &
                                           stochastic_physics_um
   use io_value_mod,                only : io_value_type
@@ -348,7 +347,9 @@ contains
     end if
 #endif
 
-    ! NOTE(JC): We need to calculate diagnostics on model initialisation.
+    ! Calculate any diagnostics requested by apps that are available
+    ! at model initialisation.
+    call gungho_cache_requested_diagnostics( modeldb, twod_mesh )
 
     nullify(mesh, twod_mesh, aerosol_mesh, aerosol_twod_mesh)
     if ( LPROF ) call stop_timing(id, 'gungho_driver.initialise')
@@ -499,16 +500,10 @@ contains
 #endif
 
     ! Perform a timestep
-    ! NOTE(JC): Here is where diagnostics are first calculated.
-    !           At time = 0, diagnostics are empty. It is only once the model is
-    !           stepped that diagnostics are calculated (and hence can be cached
-    !           for use in JEDI).
-    !
-    !           Is this related to why XIOS cannot write at time 0? Diagnostics are only
-    !           written to XIOS at this point.
     call gungho_step( mesh, twod_mesh, modeldb, modeldb%clock )
 
     ! Calculate and cache any diagnostics requested by an application
+    ! that are not calculated and cached as part of the model step.
     call gungho_cache_requested_diagnostics( modeldb, twod_mesh )
 
     ! Use diagnostic output frequency to determine whether to write
