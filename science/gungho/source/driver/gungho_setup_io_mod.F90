@@ -95,7 +95,7 @@ module gungho_setup_io_mod
 #endif
                                        iau_sst_path,              &
                                        iau_surf_path,             &
-                                       jedi_initial_diagnostics_path,&
+                                       initial_diagnostics_path,    &
                                        lbc_filename,              &
                                        lbc_directory,             &
                                        nudging_filename,          &
@@ -141,7 +141,7 @@ module gungho_setup_io_mod
   use section_choice_config_mod, only: iau,                       &
                                        iau_sst,                   &
                                        iau_surf,                  &
-                                       jedi_diagnostics
+                                       read_initial_diagnostics
   use time_config_mod,           only: timestep_start,            &
                                        timestep_end
   use derived_config_mod,        only: l_couple_sea_ice
@@ -202,7 +202,7 @@ module gungho_setup_io_mod
                                        ancil_fname,             &
                                        iau_fname,               &
                                        iau_surf_fname,          &
-                                       jedi_diagnostics_fname,  &
+                                       initial_diagnostics_fname, &
                                        lbc_fname,               &
                                        nudging_fname,           &
                                        ls_fname
@@ -813,11 +813,11 @@ module gungho_setup_io_mod
                                                          io_mode=FILE_MODE_READ ))
     end if
 
-    ! Setup the JEDI diagnostics file.
-    if ( jedi_diagnostics ) then
-      write(jedi_diagnostics_fname,'(A)') trim(jedi_initial_diagnostics_path)
-      call files_list%insert_item( lfric_xios_file_type( jedi_diagnostics_fname, &
-                                                         xios_id="jedi_diagnostics", &
+    ! Setup the initial diagnostics file.
+    if ( read_initial_diagnostics ) then
+      write(initial_diagnostics_fname,'(A)') trim(initial_diagnostics_path)
+      call files_list%insert_item( lfric_xios_file_type( initial_diagnostics_fname, &
+                                                         xios_id="initial_diagnostics", &
                                                          io_mode=FILE_MODE_READ ))
     end if
 
