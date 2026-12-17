@@ -1,6 +1,6 @@
 <file_definition>
   <!-- Initial diagnostic input fields -->
-  <file id="initial_diagnostics" name="initial_diagnostics" mode="read" output_freq="1ts" convention="UGRID" enabled=".FALSE.">
+  <file id="initial_diagnostic_read" name="initial_diagnostic_read" mode="read" output_freq="1ts" convention="UGRID" enabled=".FALSE.">
     <field_group freq_op="1ts" operation="instant" read_access=".TRUE.">
       <field id="read_turbulence__oblen" name="oblen" long_name = "obukhov_length" unit="m" domain_ref="face" operation="once"/>
       <field id="read_surface__u10m" name="u10m" long_name="eastward_wind_at_10m" unit="m s-1" domain_ref="face" operation="once" />
