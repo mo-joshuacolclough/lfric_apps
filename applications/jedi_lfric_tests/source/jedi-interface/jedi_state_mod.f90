@@ -441,6 +441,7 @@ subroutine from_modeldb( self )
   character( len=str_def )                        :: diagnostic_prefix
 
   type( field_collection_type ), pointer          :: depository
+  type( field_collection_type ), pointer          :: prognostics
   type( field_collection_type ), pointer          :: saved_diagnostics
   type( field_collection_type ), pointer          :: active_field_collection
   !> @todo Will need some sort of transform for winds and
@@ -448,11 +449,12 @@ subroutine from_modeldb( self )
   !>
   !>       call transform_winds(...)
 
-  nullify( depository, saved_diagnostics, active_field_collection, &
+  nullify( depository, prognostics, saved_diagnostics, active_field_collection, &
            lfric_field_ptr, atlas_data_ptr, horizontal_map_ptr, twod_mesh )
 
   ! Setup interfaces
   depository => self%modeldb%fields%get_field_collection("depository")
+  prognostics => self%modeldb%fields%get_field_collection("prognostic_fields")
   twod_mesh  => self%geometry%get_twod_mesh()
 
   saved_diagnostics => self%modeldb%fields%get_field_collection("saved_diagnostics")
@@ -465,15 +467,6 @@ subroutine from_modeldb( self )
     diagnostic_prefix = self%field_meta_data%get_variable_diagnostic_prefix(ivar)
     varname = trim(diagnostic_prefix)//trim(self%field_meta_data%get_variable_name(ivar))
 
-    ! Figure out which field collection to get the required data.
-    if (diagnostic_prefix /= "") then
-      ! NOTE: If a field requested is a diagnostic and it has not been populated
-      !       by the model, then it will not be available in the field collection.
-      active_field_collection => saved_diagnostics
-    else
-      active_field_collection => depository
-    endif
-
     if ( is_derivable_diagnostic( varname ) ) then
       ! Calculated from the model state, not stored in a collection.
       if ( allocated( derived_field ) ) deallocate( derived_field )
@@ -481,7 +474,26 @@ subroutine from_modeldb( self )
       call calculate_model_diagnostic( varname, depository, twod_mesh, &
                                        derived_field )
       lfric_field_ptr => derived_field
+      print*, "Variable ",varname," derived on-the-fly."
     else
+      ! Figure out which field collection to get the required data.
+      if (diagnostic_prefix /= "") then
+        print*, "Variable ",varname," attempt from saved_diagnostics."
+        ! NOTE: If a field requested is a diagnostic and it has not been populated
+        !       by the model, then it will not be available in the field collection.
+        active_field_collection => saved_diagnostics
+      else if (depository%field_exists(varname)) then
+        print*, "Variable ",varname," found in depository."
+        active_field_collection => depository
+      else if (prognostics%field_exists(varname)) then
+        print*, "Variable ",varname," found in prognostics."
+        active_field_collection => prognostics
+      else
+        write( log_scratch_space,'(A)' ) "jedi_state::from_modeldb: &
+          &Variable not found: "//varname
+        call log_event( log_scratch_space, LOG_LEVEL_ERROR )
+      end if
+
       call get_model_field( varname, &
                             active_field_collection, lfric_field_ptr )
     end if
@@ -767,12 +779,13 @@ subroutine print( self )
   type (atlas_field_emulator_type), pointer :: atlas_field_ptr
 
   type(field_collection_iterator_type) :: iterator
+  class(field_parent_type), pointer    :: field_ptr
   type(field_collection_type), pointer :: depository
   type(field_collection_type), pointer :: prognostics
   type(field_collection_type), pointer :: diagnostics
   type(field_collection_type), pointer :: saved_diagnostics
 
-  nullify( depository, prognostics, diagnostics, saved_diagnostics )
+  nullify( depository, prognostics, diagnostics, saved_diagnostics, field_ptr )
 
   ! Printing data
   call log_event( "State print ----", LOG_LEVEL_INFO )
@@ -804,6 +817,13 @@ subroutine print( self )
     call log_event( log_scratch_space, LOG_LEVEL_INFO )
     write( log_scratch_space, * ) "Saved diagnostics size => ", saved_diagnostics%get_length()
     call log_event( log_scratch_space, LOG_LEVEL_INFO )
+
+    call iterator%initialise( saved_diagnostics )
+    do while ( iterator%has_next() )
+      field_ptr => iterator%next()
+      call log_event( "Saved diagnostic => " // trim(field_ptr%get_name()), &
+                      LOG_LEVEL_INFO )
+    end do
   end if
 
 end subroutine print
