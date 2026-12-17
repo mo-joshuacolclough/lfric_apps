@@ -22,7 +22,8 @@ module jedi_model_mod
   use jedi_state_mod,          only: jedi_state_type
   use log_mod,                 only: log_event,         &
                                      log_scratch_space, &
-                                     LOG_LEVEL_ERROR
+                                     LOG_LEVEL_ERROR, &
+                                     LOG_LEVEL_INFO
 
   implicit none
 
@@ -171,6 +172,9 @@ subroutine forecast(self, state, forecast_length, post_processor)
   do while ( end_time > state%valid_time() )
     call self%model_step( state )
     call post_processor%process( state )
+
+    call log_event( "Stepped state =>", LOG_LEVEL_INFO )
+    call state%print()
   end do
 
   ! Finalize model and post processor

@@ -39,78 +39,118 @@ module jedi_setup_field_meta_data_mod
   character( len=str_def ),           intent(in)  :: variable_names(:)
 
   ! Local
-  logical( kind=l_def ), allocatable :: variable_is_2d(:)
-  integer( kind=i_def ), allocatable :: variable_function_spaces(:)
-  integer( kind=i_def )              :: ivar
-  integer( kind=i_def )              :: nvars
+  logical( kind=l_def ), allocatable    :: variable_is_2d(:)
+  character( len=str_def ), allocatable :: variable_diagnostic_prefix(:)
+  integer( kind=i_def ), allocatable    :: variable_function_spaces(:)
+  integer( kind=i_def )                 :: ivar
+  integer( kind=i_def )                 :: nvars
 
   ! Setup arrays
   nvars = size(variable_names)
-  allocate( variable_function_spaces(nvars), variable_is_2d(nvars) )
+  allocate( variable_function_spaces(nvars), variable_is_2d(nvars), &
+            variable_diagnostic_prefix(nvars) )
 
   ! Get the field info
   do ivar = 1, nvars
-    call get_field_info( variable_function_spaces(ivar), &
-                         variable_is_2d(ivar),           &
+    call get_field_info( variable_function_spaces(ivar),   &
+                         variable_is_2d(ivar),             &
+                         variable_diagnostic_prefix(ivar), &
                          variable_names(ivar) )
   enddo
 
   ! Setup field_meta_data
   call field_meta_data%initialise( variable_names,           &
                                    variable_function_spaces, &
-                                   variable_is_2d )
+                                   variable_is_2d,           &
+                                   variable_diagnostic_prefix )
 
   end subroutine setup_field_meta_data
 
   !> @brief    Get field meta-data for a given variable name
   !>
-  !> @param [out] function_space The function space enumerator
-  !> @param [out] is_2d          Logical defineing if the field is 2D
-  !> @param [in]  variable_name  The variable name
-  subroutine get_field_info(function_space, is_2d, variable_name)
+  !> @param [out] function_space     The function space enumerator
+  !> @param [out] is_2d              Logical defineing if the field is 2D
+  !> @param [out] diagnostic_prefix  Prefix used when this variable is a diagnostic
+  !> @param [in]  variable_name      The variable name
+  subroutine get_field_info(function_space, is_2d, diagnostic_prefix, variable_name)
 
     integer( kind=i_def ),    intent(out) :: function_space
     logical( kind=l_def ),    intent(out) :: is_2d
+    character( len=str_def ), intent(out) :: diagnostic_prefix
     character( len=str_def ), intent(in)  :: variable_name
+
+    ! Defaults
+    is_2d = .false.
+    diagnostic_prefix = ""
 
     ! Return the function_space and is_2d for a given variable name:
     select case ( variable_name )
       case ( "theta" )
         function_space = Wtheta
-        is_2d = .false.
-      case ( "rho" )
-        function_space = W3
-        is_2d = .false.
-      case ( "exner" )
-        function_space = W3
-        is_2d = .false.
-      case ( "u_in_w3" )
-        function_space = W3
-        is_2d = .false.
-      case ( "v_in_w3" )
-        function_space = W3
-        is_2d = .false.
+      case ( "bulk_fraction" )
+        function_space = Wtheta
+      case ( "pressure_in_wth" )
+        function_space = Wtheta
+      case ( "exner_in_wth" )
+        function_space = Wtheta
       case ( "w_in_wth" )
         function_space = Wtheta
-        is_2d = .false.
       case ( "m_v" )
         function_space = Wtheta
-        is_2d = .false.
       case ( "m_cl" )
         function_space = Wtheta
-        is_2d = .false.
       case ( "m_r" )
         function_space = Wtheta
-        is_2d = .false.
       case ( "m_s" )
         function_space = Wtheta
-        is_2d = .false.
+      case ( "frozen_fraction" )
+        function_space = Wtheta
+      case ( "liquid_fraction" )
+        function_space = Wtheta
+      case ( "pressure_in_w3" )
+        function_space = W3
+      case ( "rho" )
+        function_space = W3
+      case ( "exner" )
+        function_space = W3
+      case ( "u_in_w3" )
+        function_space = W3
+      case ( "v_in_w3" )
+        function_space = W3
       case ( "u10m" )
         function_space = W3
         is_2d = .true.
-      case ( "land_fraction" )
+        diagnostic_prefix = "surface__"
+      case ( "v10m" )
         function_space = W3
         is_2d = .true.
+        diagnostic_prefix = "surface__"
+      case ( "ustar" )
+        function_space = W3
+        is_2d = .true.
+      case ( "pstar" )
+        function_space = W3
+        is_2d = .true.
+      case ( "pmsl" )
+        function_space = W3
+        is_2d = .true.
+        diagnostic_prefix = "processed__"
+      case ( "t1p5m" )
+        function_space = W3
+        is_2d = .true.
+        diagnostic_prefix = "surface__"
+      case ( "oblen" )
+        function_space = W3
+        is_2d = .true.
+        diagnostic_prefix = "turbulence__"
+      case ( "rh1p5m" )
+        function_space = W3
+        is_2d = .true.
+        diagnostic_prefix = "surface__"
+      case ( "grid_surface_temperature" )
+        function_space = W3
+        is_2d = .true.
+        diagnostic_prefix = "surface__"
       case default
         write ( log_scratch_space, '(4A)' )                          &
                 "jedi_setup_field_meta_data_mod::get_field_info:: ", &

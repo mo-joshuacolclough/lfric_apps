@@ -8,7 +8,7 @@
 module jules_imp_alg_mod
 
   use config_mod,                    only: config_type
-  use constants_mod,                 only: i_def, r_def
+  use constants_mod,                 only: i_def, r_def, l_def
   use model_clock_mod,               only: model_clock_type
   use field_mod,                     only: field_type
   use integer_field_mod,             only: integer_field_type
@@ -27,6 +27,10 @@ module jules_imp_alg_mod
                                  output_diags_for_jules_imp
   use log_mod,                       only: log_event, LOG_LEVEL_DEBUG
   use mesh_mod,                      only: mesh_type
+  use field_cache_to_collection_alg_mod, &
+                                     only: cache_field_to_collection
+  use jules_control_init_mod,        only: n_surf_tile
+  use sci_weighted_ave_kernel_mod,   only: weighted_ave_kernel_type
 
   implicit none
 
@@ -65,6 +69,8 @@ contains
   !>@param[in,out] fqw               total water flux
   !>@param[in,out] rhokh             Heat eddy diffusivity
   !>@param[in]     mr_ice            Mixing ratio for ice cloud
+  !>@param[in,out] cached_diag_fields  Optional collection that requested diagnostics are cached into
+  !>@param[in]     requested_diagnostics  Optional names of diagnostics to cache
   subroutine jules_imp_alg(config,                                       &
                            mr, surf_heat_flux, canopy_evap,              &
                            water_extraction, lake_evap,                  &
@@ -76,7 +82,8 @@ contains
                            latent_heat, t1p5m, q1p5m, qcl1p5m,           &
                            t1p5m_ssi, q1p5m_ssi,                         &
                            qcl1p5m_ssi, t1p5m_land, q1p5m_land,          &
-                           qcl1p5m_land)
+                           qcl1p5m_land,                                 &
+                           cached_diag_fields, requested_diagnostics)
 
     use jules_imp_kernel_mod, only: jules_imp_kernel_type
 
@@ -91,6 +98,10 @@ contains
                                            t1p5m_ssi, q1p5m_ssi, qcl1p5m_ssi, &
                                            t1p5m_land, q1p5m_land, qcl1p5m_land
     type( field_type ), intent( in )    :: dqw1, dtl1, ct_ctq1
+
+    type( field_collection_type ), pointer, &
+                         optional, intent(inout) :: cached_diag_fields
+    character( len=* ), optional, intent(in)     :: requested_diagnostics(:)
 
     type( field_collection_type ), intent(in)    :: derived_fields
     type( field_collection_type ), intent(in)    :: radiation_fields
@@ -137,6 +148,7 @@ contains
     type( field_type ), pointer :: alpha1_tile         => null()
     type( field_type ), pointer :: ashtf_prime_tile    => null()
     type( field_type ), pointer :: dtstar_tile         => null()
+    logical( l_def )            :: calc_grid_surface_temperature
     type( field_type ), pointer :: fracaero_t_tile     => null()
     type( field_type ), pointer :: fracaero_s_tile     => null()
     type( field_type ), pointer :: z0h_tile            => null()
@@ -161,6 +173,7 @@ contains
     type( field_type ), pointer :: latitude   => null()
 
     type( field_type ) :: rh1p5m, rh1p5m_ssi, rh1p5m_land
+    type( field_type ) :: grid_surface_temperature
     type( field_type ) :: t1p5m_surft, q1p5m_surft
     type( field_type ) :: t10m_ssi, q10m_ssi
     type( field_type ) :: snomlt_surf_htf
@@ -268,7 +281,10 @@ contains
                                         snomlt_surf_htf, soil_evap,     &
                                         soil_surf_ht_flux,              &
                                         surf_sw_net, surf_radnet,       &
-                                        surf_lw_up, surf_lw_down)
+                                        surf_lw_up, surf_lw_down,       &
+                                        grid_surface_temperature,       &
+                                        calc_grid_surface_temperature,  &
+                                        requested_diagnostics)
 
     ! Call the implicit scheme for scalars
     call invoke(jules_imp_kernel_type( outer, loop, wetrho_in_w3,            &
@@ -320,6 +336,32 @@ contains
 
     if ( LPROF ) call stop_timing( id, 'jules.implicit' )
 
+    ! Grid-box mean surface temperature, derived from the final tile
+    ! temperatures. Needed for output and/or caching.
+    if (loop == 2 .and. outer == outer_iterations) then
+      if (calc_grid_surface_temperature) then
+        call invoke(weighted_ave_kernel_type(grid_surface_temperature,       &
+                                             tile_temperature, tile_fraction, &
+                                             1, n_surf_tile))
+      end if
+    end if
+
+    ! Cache diagnostics for apps on the last outer iteration only
+    if (present(requested_diagnostics) .and. outer == outer_iterations) then
+      ! t1p5m and rh1p5m are computed by the kernel on the 1st loop
+      if (loop == 1) then
+        call cache_field_to_collection( cached_diag_fields, requested_diagnostics, t1p5m )
+        call cache_field_to_collection( cached_diag_fields, requested_diagnostics, rh1p5m )
+      end if
+
+      if (loop == 2) then
+        call cache_field_to_collection( cached_diag_fields, requested_diagnostics, &
+                                        grid_surface_temperature )
+      end if
+    end if
+
+
+
     ! Output the BL diagnostics
     if (use_xios_io .and. write_diag .and. outer == outer_iterations) then
       if (mod(model_clock%get_step(),diagnostic_frequency) == 0) then
@@ -338,7 +380,7 @@ contains
                                  surf_ht_flux,                               &
                                  soil_surf_ht_flux, surf_sw_net,             &
                                  surf_radnet, surf_lw_up,                    &
-                                 surf_lw_down)
+                                 surf_lw_down, grid_surface_temperature)
       end if
     end if  ! write_diag
 

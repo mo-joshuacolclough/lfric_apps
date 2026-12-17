@@ -1,0 +1,15 @@
+<file_definition>
+  <!-- Initial diagnostic input fields -->
+  <file id="initial_diagnostic_read" name="initial_diagnostic_read" mode="read" output_freq="1ts" convention="UGRID" enabled=".FALSE.">
+    <field_group freq_op="1ts" operation="instant" read_access=".TRUE.">
+      <field id="read_turbulence__oblen" name="oblen" long_name = "obukhov_length" unit="m" domain_ref="face" operation="once"/>
+      <field id="read_surface__u10m" name="u10m" long_name="eastward_wind_at_10m" unit="m s-1" domain_ref="face" operation="once" />
+      <field id="read_surface__v10m" name="v10m" long_name="northward_wind_at_10m" unit="m s-1" domain_ref="face" operation="once" />
+      <field id="read_surface__v10m" name="v10m" long_name="northward_wind_at_10m" unit="m s-1" domain_ref="face" operation="once" />
+      <field id="read_surface__grid_surface_temperature" name="grid_surface_temperature" domain_ref="face" operation="once" />
+      <field id="read_surface__t1p5m" name="t1p5m" domain_ref="face" operation="once" />
+      <field id="read_surface__rh1p5m" name="rh1p5m" domain_ref="face" operation="once" />
+      <field id="read_processed__pmsl" name="pmsl" domain_ref="face" operation="once" />
+    </field_group>
+  </file>
+</file_definition>

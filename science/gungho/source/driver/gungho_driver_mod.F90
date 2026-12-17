@@ -16,7 +16,8 @@ module gungho_driver_mod
   use field_collection_mod,        only : field_collection_type
   use formulation_config_mod,      only : use_multires_coupling
   use gungho_diagnostics_driver_mod, &
-                                   only : gungho_diagnostics_driver
+                                   only : gungho_diagnostics_driver,           &
+                                          gungho_cache_requested_diagnostics
   use iau_time_control_mod,        only : calc_iau_ts_end
   use gungho_init_fields_mod,      only : create_model_data,         &
                                           create_physics_model_data, &
@@ -346,6 +347,10 @@ contains
     end if
 #endif
 
+    ! Calculate any diagnostics requested by apps that are available
+    ! at model initialisation.
+    call gungho_cache_requested_diagnostics( modeldb, twod_mesh )
+
     nullify(mesh, twod_mesh, aerosol_mesh, aerosol_twod_mesh)
     if ( LPROF ) call stop_timing(id, 'gungho_driver.initialise')
 
@@ -496,6 +501,10 @@ contains
 
     ! Perform a timestep
     call gungho_step( mesh, twod_mesh, modeldb, modeldb%clock )
+
+    ! Calculate and cache any diagnostics requested by an application
+    ! that are not calculated and cached as part of the model step.
+    call gungho_cache_requested_diagnostics( modeldb, twod_mesh )
 
     ! Use diagnostic output frequency to determine whether to write
     ! diagnostics on this timestep

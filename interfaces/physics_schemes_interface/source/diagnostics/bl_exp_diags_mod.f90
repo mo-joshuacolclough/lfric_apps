@@ -1,5 +1,5 @@
 !-------------------------------------------------------------------------------
-! (c) Crown copyright 2023 Met Office. All rights reserved.
+! (c) Crown copyright 2023-2026 Met Office. All rights reserved.
 ! The file LICENCE, distributed with this code, contains details of the terms
 ! under which the code may be used.
 !-------------------------------------------------------------------------------
@@ -10,11 +10,20 @@
 
 module bl_exp_diags_mod
 
-  use constants_mod,       only: l_def
-  use field_mod,           only: field_type
-  use integer_field_mod,   only: integer_field_type
-  use timing_mod,          only: start_timing, stop_timing, tik, LPROF
-  use initialise_diagnostics_mod,     only : init_diag => init_diagnostic_field
+  use constants_mod,                 only: l_def, str_def, i_def
+  use driver_modeldb_mod,            only: modeldb_type
+  use field_mod,                     only: field_type
+  use field_parent_mod,              only: field_parent_type
+  use field_collection_mod,          only: field_collection_type
+  use field_collection_iterator_mod, only: field_collection_iterator_type
+  use field_from_metadata_mod,       only: init_field_from_metadata
+  use integer_field_mod,             only: integer_field_type
+  use log_mod,                       only: log_event,         &
+                                           log_scratch_space, &
+                                           LOG_LEVEL_ERROR,   &
+                                           LOG_LEVEL_DEBUG
+  use timing_mod,                    only: start_timing, stop_timing, tik, LPROF
+  use initialise_diagnostics_mod,    only: init_diag => init_diagnostic_field
 
   implicit none
 
@@ -23,29 +32,48 @@ module bl_exp_diags_mod
   ! Logical indicating whether diagnostics are requested
   logical( l_def ) :: zht_flag, oblen_flag, cape_undilute_flag
 
-  public :: initialise_diags_for_bl_exp
-  public :: output_diags_for_bl_exp
+  public  :: initialise_diags_for_bl_exp
+  public  :: output_diags_for_bl_exp
 
 contains
 
   !> @brief Initialise fields for locally-computed diagnostics
-  !> @param[inout] zht                Turbulent mixing height
-  !> @param[inout] oblen              Obukhov length
-  !> @param[inout] cape_undilute      CAPE from an undilute parcel ascent
-  subroutine initialise_diags_for_bl_exp(zht, oblen, cape_undilute)
+  !> @param[inout] zht                    Turbulent mixing height
+  !> @param[inout] oblen                  Obukhov length
+  !> @param[inout] cape_undilute          CAPE from an undilute parcel ascent
+  !> @param[in]    requested_diagnostics  List of diagnostics requested by an app
+
+  subroutine initialise_diags_for_bl_exp(zht, oblen, cape_undilute, requested_diagnostics)
 
     implicit none
 
-    type( field_type ), intent(inout) :: zht
-    type( field_type ), intent(inout) :: oblen
-    type( field_type ), intent(inout) :: cape_undilute
+    type( field_type ),                 intent(inout) :: zht
+    type( field_type ),                 intent(inout) :: oblen
+    type( field_type ),                 intent(inout) :: cape_undilute
+    character( len=str_def ), optional ,intent(in)    :: requested_diagnostics(:)
+
     integer( tik )                    :: id
+    integer( kind=i_def )             :: idx
+    logical( kind=l_def )             :: force_allocate_oblen
 
     if ( LPROF ) call start_timing( id, 'diags.bl_exp' )
 
-    zht_flag = init_diag(zht, 'turbulence__zht')
-    oblen_flag = init_diag(oblen, 'turbulence__oblen')
-    cape_undilute_flag = init_diag(cape_undilute, 'convection__cape_undilute')
+    zht_flag = init_diag( zht, 'turbulence__zht' )
+    cape_undilute_flag = init_diag( cape_undilute, 'convection__cape_undilute' )
+
+    force_allocate_oblen = .false.
+    ! Activate fields that are required for caching.
+    if (present(requested_diagnostics)) then
+      do idx = lbound(requested_diagnostics, 1), ubound(requested_diagnostics, 1)
+        select case (trim(requested_diagnostics(idx)))
+          case ("turbulence__oblen")
+            force_allocate_oblen = .true.
+        end select
+      end do
+    end if
+
+    oblen_flag = init_diag( oblen, 'turbulence__oblen', &
+                            force_allocation=force_allocate_oblen )
 
     if ( LPROF ) call stop_timing( id, 'diags.bl_exp' )
 
@@ -133,4 +161,5 @@ contains
     if ( LPROF ) call stop_timing( id, 'diags.bl_exp' )
 
   end subroutine output_diags_for_bl_exp
+
 end module bl_exp_diags_mod

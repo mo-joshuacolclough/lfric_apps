@@ -21,7 +21,7 @@ module fast_physics_alg_mod
 
 
   use config_mod,           only: config_type
-  use constants_mod,        only: i_def,r_def, l_def
+  use constants_mod,        only: i_def,r_def, l_def, str_def
   use log_mod,              only: LOG_LEVEL_INFO, LOG_LEVEL_ERROR, log_event, &
                                   log_scratch_space
   use model_clock_mod,      only: model_clock_type
@@ -126,6 +126,10 @@ contains
   !> @param[in]     outer               Outer loop counter
   !> @param[in]     clock               The clock object
   !> @param[in]     dt                  The model timestep length
+  !> @param[in,out] cached_diag_fields  Collection that diagnostics are cached
+  !!                                    into; not associated if none requested
+  !> @param[in]     requested_diagnostics Names of diagnostics to cache; not
+  !!                                    associated if none requested
   !!                                    diagnostics
     subroutine fast_physics(config,                                             &
                             du, dtheta, mr, theta, rho, u_n, exner, mr_n,       &
@@ -138,7 +142,8 @@ contains
                             spt_power_law,                                      &
                             skeb_spectral_coeffc, skeb_spectral_coeffs,         &
                             skeb_power_law,                                     &
-                            outer, clock, dt)
+                            outer, clock, dt,                                   &
+                            cached_diag_fields, requested_diagnostics)
 
     implicit none
 
@@ -179,6 +184,10 @@ contains
     integer(kind=i_def),     intent(in) :: outer
     class(model_clock_type), intent(in) :: clock
     real(kind=r_def),        intent(in) :: dt
+
+    ! Diagnostic caching (not associated if no diagnostics are requested)
+    type( field_collection_type ), pointer, intent(inout) :: cached_diag_fields
+    character( len=str_def ),      pointer, intent(in) :: requested_diagnostics(:)
 
     ! Local fields...
     type( field_type ) :: theta_latest, u_latest
@@ -279,18 +288,34 @@ contains
       end if
 
       if(blayer_placement == blayer_placement_b4conv) then
-        call bl_imp_alg(config,                                             &
-                        dtheta, du, theta_latest, u_latest, mr,             &
-                        surf_heat_flux, canopy_evap, water_extraction,      &
-                        lake_evap, theta_star_surf, qv_star_surf,           &
-                        ustar_implicit, t1p5m, q1p5m, qcl1p5m,              &
-                        t1p5m_ssi, q1p5m_ssi, qcl1p5m_ssi,                  &
-                        t1p5m_land, q1p5m_land, qcl1p5m_land,               &
-                        theta, exner, mr_n,                                 &
-                        derived_fields, radiation_fields, orography_fields, &
-                        turbulence_fields, convection_fields, cloud_fields, &
-                        surface_fields, soil_fields, snow_fields,           &
-                        microphysics_fields, aerosol_fields, outer, clock)
+        if (associated(requested_diagnostics)) then
+          call bl_imp_alg(config,                                             &
+                          dtheta, du, theta_latest, u_latest, mr,             &
+                          surf_heat_flux, canopy_evap, water_extraction,      &
+                          lake_evap, theta_star_surf, qv_star_surf,           &
+                          ustar_implicit, t1p5m, q1p5m, qcl1p5m,              &
+                          t1p5m_ssi, q1p5m_ssi, qcl1p5m_ssi,                  &
+                          t1p5m_land, q1p5m_land, qcl1p5m_land,               &
+                          theta, exner, mr_n,                                 &
+                          derived_fields, radiation_fields, orography_fields, &
+                          turbulence_fields, convection_fields, cloud_fields, &
+                          surface_fields, soil_fields, snow_fields,           &
+                          microphysics_fields, aerosol_fields, outer, clock,  &
+                          cached_diag_fields, requested_diagnostics)
+        else
+          call bl_imp_alg(config,                                             &
+                          dtheta, du, theta_latest, u_latest, mr,             &
+                          surf_heat_flux, canopy_evap, water_extraction,      &
+                          lake_evap, theta_star_surf, qv_star_surf,           &
+                          ustar_implicit, t1p5m, q1p5m, qcl1p5m,              &
+                          t1p5m_ssi, q1p5m_ssi, qcl1p5m_ssi,                  &
+                          t1p5m_land, q1p5m_land, qcl1p5m_land,               &
+                          theta, exner, mr_n,                                 &
+                          derived_fields, radiation_fields, orography_fields, &
+                          turbulence_fields, convection_fields, cloud_fields, &
+                          surface_fields, soil_fields, snow_fields,           &
+                          microphysics_fields, aerosol_fields, outer, clock)
+        end if
         call invoke(inc_X_plus_Y(theta_latest, dtheta), &
                     inc_X_plus_Y(u_latest, du) )
       end if
@@ -382,18 +407,34 @@ contains
     !--------------------------------------------------------------------
     if (boundary_layer == boundary_layer_um) then
       if(blayer_placement == blayer_placement_fast) then
-        call bl_imp_alg(config,                                             &
-                        dtheta, du, theta_latest, u_latest, mr,             &
-                        surf_heat_flux, canopy_evap, water_extraction,      &
-                        lake_evap, theta_star_surf, qv_star_surf,           &
-                        ustar_implicit, t1p5m, q1p5m, qcl1p5m,              &
-                        t1p5m_ssi, q1p5m_ssi, qcl1p5m_ssi,                  &
-                        t1p5m_land, q1p5m_land, qcl1p5m_land,               &
-                        theta, exner, mr_n,                                 &
-                        derived_fields, radiation_fields, orography_fields, &
-                        turbulence_fields, convection_fields, cloud_fields, &
-                        surface_fields, soil_fields, snow_fields,           &
-                        microphysics_fields, aerosol_fields, outer, clock)
+        if (associated(requested_diagnostics)) then
+          call bl_imp_alg(config,                                             &
+                          dtheta, du, theta_latest, u_latest, mr,             &
+                          surf_heat_flux, canopy_evap, water_extraction,      &
+                          lake_evap, theta_star_surf, qv_star_surf,           &
+                          ustar_implicit, t1p5m, q1p5m, qcl1p5m,              &
+                          t1p5m_ssi, q1p5m_ssi, qcl1p5m_ssi,                  &
+                          t1p5m_land, q1p5m_land, qcl1p5m_land,               &
+                          theta, exner, mr_n,                                 &
+                          derived_fields, radiation_fields, orography_fields, &
+                          turbulence_fields, convection_fields, cloud_fields, &
+                          surface_fields, soil_fields, snow_fields,           &
+                          microphysics_fields, aerosol_fields, outer, clock,  &
+                          cached_diag_fields, requested_diagnostics)
+        else
+          call bl_imp_alg(config,                                             &
+                          dtheta, du, theta_latest, u_latest, mr,             &
+                          surf_heat_flux, canopy_evap, water_extraction,      &
+                          lake_evap, theta_star_surf, qv_star_surf,           &
+                          ustar_implicit, t1p5m, q1p5m, qcl1p5m,              &
+                          t1p5m_ssi, q1p5m_ssi, qcl1p5m_ssi,                  &
+                          t1p5m_land, q1p5m_land, qcl1p5m_land,               &
+                          theta, exner, mr_n,                                 &
+                          derived_fields, radiation_fields, orography_fields, &
+                          turbulence_fields, convection_fields, cloud_fields, &
+                          surface_fields, soil_fields, snow_fields,           &
+                          microphysics_fields, aerosol_fields, outer, clock)
+        end if
         call invoke(inc_X_plus_Y(theta_latest, dtheta), &
                     inc_X_plus_Y(u_latest, du) )
       end if

@@ -27,7 +27,7 @@ module slow_physics_alg_mod
   use convection_config_mod,     only: cv_scheme, cv_scheme_lambert_lewis, &
                                        cv_scheme_gregory_rowntree, &
                                        cv_scheme_comorph
-  use constants_mod,             only: i_def, r_def, l_def
+  use constants_mod,             only: i_def, r_def, l_def, str_def
   use log_mod,                   only: log_event,         &
                                        log_scratch_space, &
                                        LOG_LEVEL_INFO,    &
@@ -379,7 +379,15 @@ contains
     type(mesh_type),        pointer :: aerosol_mesh      => null()
     type(mesh_type),        pointer :: aerosol_twod_mesh => null()
 #endif
+
+    ! For caching of diagnostics.
+    type( field_collection_type ), pointer :: cached_diag_fields
+    character(len=str_def),        pointer :: requested_diagnostics(:)
+
     integer(tik)                    :: id
+
+    nullify( cached_diag_fields, requested_diagnostics )
+
     if ( LPROF ) call start_timing( id, 'slow_physics' )
     if (write_conservation_diag) then
       call moisture_conservation_alg( modeldb%config, rho, mr, 'Before slow' )
@@ -894,14 +902,29 @@ contains
                          t1_sd_2d, q1_sd_2d)
       select case (bl_scheme)
       case (bl_scheme_Kprof)
-        call bl_exp_alg(modeldb%config,                                     &
-                        theta, rho, exner, mr_n,                            &
-                        derived_fields, radiation_fields,                   &
-                        microphysics_fields, dmr_mphys, orography_fields,   &
-                        turbulence_fields, convection_fields, cloud_fields, &
-                        surface_fields,                                     &
-                        recip_l_mo_sea, rhostar,                            &
-                        t1_sd_2d, q1_sd_2d, clock)
+        if (modeldb%values%key_value_exists("requested_diagnostics")) then
+          call modeldb%values%get_value("requested_diagnostics", requested_diagnostics)
+          cached_diag_fields => modeldb%fields%get_field_collection("saved_diagnostics")
+
+          call bl_exp_alg(modeldb%config,                                     &
+                          theta, rho, exner, mr_n,                            &
+                          derived_fields, radiation_fields,                   &
+                          microphysics_fields, dmr_mphys, orography_fields,   &
+                          turbulence_fields, convection_fields, cloud_fields, &
+                          surface_fields,                                     &
+                          recip_l_mo_sea, rhostar,                            &
+                          t1_sd_2d, q1_sd_2d, clock,                          &
+                          cached_diag_fields, requested_diagnostics)
+        else
+          call bl_exp_alg(modeldb%config,                                     &
+                          theta, rho, exner, mr_n,                            &
+                          derived_fields, radiation_fields,                   &
+                          microphysics_fields, dmr_mphys, orography_fields,   &
+                          turbulence_fields, convection_fields, cloud_fields, &
+                          surface_fields,                                     &
+                          recip_l_mo_sea, rhostar,                            &
+                          t1_sd_2d, q1_sd_2d, clock)
+        end if
       case (bl_scheme_HoC)
         call bl_hoc_exp_alg(modeldb%config,                                    &
                             theta, rho, exner, mr_n,                           &
@@ -1228,19 +1251,39 @@ contains
     !--------------------------------------------------------------------
     if (boundary_layer == boundary_layer_um) then
       if(blayer_placement == blayer_placement_slow) then
-        call bl_imp_alg(modeldb%config,                                     &
-                        dtheta_tmp, du_tmp, theta_latest, u_latest, mr,     &
-                        surf_heat_flux, canopy_evap, water_extraction,      &
-                        lake_evap, theta_star_surf, qv_star_surf,           &
-                        ustar_implicit, t1p5m, q1p5m, qcl1p5m,              &
-                        t1p5m_ssi, q1p5m_ssi, qcl1p5m_ssi,                  &
-                        t1p5m_land, q1p5m_land, qcl1p5m_land,               &
-                        theta, exner, mr_n,                                 &
-                        derived_fields, radiation_fields, orography_fields, &
-                        turbulence_fields, convection_fields, cloud_fields, &
-                        surface_fields, soil_fields, snow_fields,           &
-                        microphysics_fields, aerosol_fields,                &
-                        outer_iterations, clock)
+        if (modeldb%values%key_value_exists("requested_diagnostics")) then
+          call modeldb%values%get_value("requested_diagnostics", requested_diagnostics)
+          cached_diag_fields => modeldb%fields%get_field_collection("saved_diagnostics")
+
+          call bl_imp_alg(modeldb%config,                                     &
+                          dtheta_tmp, du_tmp, theta_latest, u_latest, mr,     &
+                          surf_heat_flux, canopy_evap, water_extraction,      &
+                          lake_evap, theta_star_surf, qv_star_surf,           &
+                          ustar_implicit, t1p5m, q1p5m, qcl1p5m,              &
+                          t1p5m_ssi, q1p5m_ssi, qcl1p5m_ssi,                  &
+                          t1p5m_land, q1p5m_land, qcl1p5m_land,               &
+                          theta, exner, mr_n,                                 &
+                          derived_fields, radiation_fields, orography_fields, &
+                          turbulence_fields, convection_fields, cloud_fields, &
+                          surface_fields, soil_fields, snow_fields,           &
+                          microphysics_fields, aerosol_fields,                &
+                          outer_iterations, clock,                            &
+                          cached_diag_fields, requested_diagnostics)
+        else
+          call bl_imp_alg(modeldb%config,                                     &
+                          dtheta_tmp, du_tmp, theta_latest, u_latest, mr,     &
+                          surf_heat_flux, canopy_evap, water_extraction,      &
+                          lake_evap, theta_star_surf, qv_star_surf,           &
+                          ustar_implicit, t1p5m, q1p5m, qcl1p5m,              &
+                          t1p5m_ssi, q1p5m_ssi, qcl1p5m_ssi,                  &
+                          t1p5m_land, q1p5m_land, qcl1p5m_land,               &
+                          theta, exner, mr_n,                                 &
+                          derived_fields, radiation_fields, orography_fields, &
+                          turbulence_fields, convection_fields, cloud_fields, &
+                          surface_fields, soil_fields, snow_fields,           &
+                          microphysics_fields, aerosol_fields,                &
+                          outer_iterations, clock)
+        end if
         call invoke(inc_X_plus_Y(dtheta, dtheta_tmp), &
                     inc_X_plus_Y(du, du_tmp) )
                     ! u_latest and theta_latest not updated as not used again

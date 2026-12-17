@@ -713,6 +713,9 @@ contains
     integer(kind=i_def)           :: glomap_mode
 #endif
 
+    type(field_collection_type), pointer :: cached_diag_fields
+    character(len=str_def),      pointer :: requested_diagnostics(:)
+
     integer(kind=i_def)         :: outer, inner, reference_reset_freq
     logical(kind=l_def)         :: write_moisture_diag, do_moist_correction
     type(field_collection_type) :: gen_tracer_all_outer_dag
@@ -1309,6 +1312,12 @@ contains
         end if
 #endif
 
+        nullify(cached_diag_fields, requested_diagnostics)
+        if (modeldb%values%key_value_exists("requested_diagnostics")) then
+          call modeldb%values%get_value("requested_diagnostics", requested_diagnostics)
+          cached_diag_fields => modeldb%fields%get_field_collection("saved_diagnostics")
+        end if
+
         call fast_physics(                                                     &
             self%config, self%du, self%dtheta, mr, self%state_n(igh_t),        &
             self%state_n(igh_d), self%state_n(igh_u), self%state_n(igh_p),     &
@@ -1318,7 +1327,8 @@ contains
             chemistry_fields, aerosol_fields, stph_fields,                     &
             spt_spectral_coeffc, spt_spectral_coeffs, spt_power_law,           &
             skeb_spectral_coeffc, skeb_spectral_coeffs, skeb_power_law,        &
-            outer, model_clock, dt                                             &
+            outer, model_clock, dt,                                            &
+            cached_diag_fields, requested_diagnostics                          &
         )
 
         outer_smagorinsky = (                                                  &

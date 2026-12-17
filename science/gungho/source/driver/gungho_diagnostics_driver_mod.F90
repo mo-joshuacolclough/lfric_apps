@@ -74,7 +74,7 @@ module gungho_diagnostics_driver_mod
 
   private
   public gungho_diagnostics_driver
-
+  public gungho_cache_requested_diagnostics
 contains
 
   !> @brief Outputs simple diagnostics from Gungho/LFRic
@@ -391,5 +391,49 @@ contains
     end if
     if ( LPROF ) call stop_timing( id, 'gungho_diagnostics_driver' )
   end subroutine gungho_diagnostics_driver
+
+  !> @brief Calculates and caches diagnostics requested by an application
+  !> @details Some diagnostics are only calculated when written to XIOS. This
+  !>          calculates the ones listed in "requested_diagnostics" every
+  !>          timestep, and caches them in the "saved_diagnostics" collection.
+  !>          Does nothing if no diagnostics have been requested.
+  !>
+  !> @param[in,out] modeldb    The model database
+  !> @param[in]     twod_mesh  The 2d mesh
+  subroutine gungho_cache_requested_diagnostics( modeldb, twod_mesh )
+
+    implicit none
+
+    class(modeldb_type), intent(inout)          :: modeldb
+    type(mesh_type),     intent(in),    pointer :: twod_mesh
+
+#ifdef UM_PHYSICS
+    type(field_collection_type), pointer :: prognostic_fields
+    type(field_collection_type), pointer :: derived_fields
+    type(field_collection_type), pointer :: cached_diag_fields
+    type(field_type),            pointer :: theta
+    type(field_type),            pointer :: exner
+    character(len=str_def),      pointer :: requested_diagnostics(:)
+
+    nullify( prognostic_fields, derived_fields, cached_diag_fields, &
+             theta, exner, requested_diagnostics )
+
+    if ( .not. modeldb%values%key_value_exists("requested_diagnostics") ) then
+      return
+    end if
+    call modeldb%values%get_value("requested_diagnostics", requested_diagnostics)
+
+    if ( any(requested_diagnostics == 'processed__pmsl') ) then
+      prognostic_fields  => modeldb%fields%get_field_collection("prognostic_fields")
+      derived_fields     => modeldb%fields%get_field_collection("derived_fields")
+      cached_diag_fields => modeldb%fields%get_field_collection("saved_diagnostics")
+      call prognostic_fields%get_field('theta', theta)
+      call prognostic_fields%get_field('exner', exner)
+      call pmsl_alg( modeldb%config, exner, derived_fields, theta, &
+                     twod_mesh, cached_diag_fields, requested_diagnostics )
+    end if
+#endif
+
+  end subroutine gungho_cache_requested_diagnostics
 
 end module gungho_diagnostics_driver_mod
